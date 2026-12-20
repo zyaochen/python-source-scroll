@@ -1,0 +1,31 @@
+{
+  "type": "spacetime",
+  "title": "set 用 9 步线性扫描榨干缓存行再做随机跳跃",
+  "subtitle": "碰撞发生时 dict 立即做 perturb 随机跳跃，而 set 先顺序扫描 10 个相邻 16 B 槽（约 2.5 条缓存行）",
+  "badge": "探查时序",
+  "width": 1140,
+  "lane_height": 98,
+  "nodes": [
+    {"id": "dict", "label": "dict::do_lookup", "role": "无线性扫描，直跳", "tone": "blue", "icon": "bolt"},
+    {"id": "cache", "label": "L1/L2 Cache Line", "role": "64 B（存 4 个 setentry）", "tone": "amber", "icon": "clock"},
+    {"id": "set", "label": "set::set_do_lookup", "role": "LINEAR_PROBES = 9", "tone": "green", "icon": "server"}
+  ],
+  "events": [
+    {"node": "dict", "t": 1.0, "kind": "dot", "label": "首探 i = hash & mask", "tone": "blue"},
+    {"node": "dict", "t": 3.5, "kind": "dot", "label": "碰撞 -> perturb>>=5 远跳", "tone": "red"},
+    {"node": "dict", "t": 6.6, "kind": "dot", "label": "再跳 (5i+1+p)&mask", "tone": "red"},
+    {"node": "set", "t": 1.0, "kind": "dot", "label": "首探 entry = &table[i]", "tone": "green"},
+    {"node": "set", "t": 4.2, "kind": "commit", "label": "连续扫 9 槽（entry++）命中 L1", "pos": "below", "tone": "green"},
+    {"node": "set", "t": 7.6, "kind": "dot", "label": "10 槽全未命中才 perturb 跳跃", "tone": "amber"}
+  ],
+  "messages": [
+    {"from": "dict", "to": "cache", "t1": 1.2, "t2": 2.2, "label": "读 dk_indices[i] -> 跳 dk_entries[ix]", "mono": true, "tone": "blue"},
+    {"from": "dict", "to": "cache", "t1": 3.8, "t2": 5.0, "label": "随机跳跃：大表易触发额外 Cache Miss", "mono": true, "tone": "red"},
+    {"from": "set", "to": "cache", "t1": 1.4, "t2": 2.4, "label": "1 次取回 64 B 缓存行含 4 个 setentry", "mono": true, "tone": "green"},
+    {"from": "set", "to": "cache", "t1": 6.0, "t2": 7.3, "label": "高负载靠 60% 阈值 + 4x 扩容防聚集", "mono": true, "tone": "amber"}
+  ],
+  "callouts": [
+    {"node": "cache", "t": 4.6, "text": "Objects/dictnotes.txt 实测：dict 热键常驻缓存且多命中，线性扫描反增聚集；set 大量承受“未命中”查询，60% 负载配合 9 步线性扫描净收益更高。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "源码锚点：CPython 3.15.3 Objects/dictobject.c:1082、Objects/dictnotes.txt 与 Objects/setobject.c:214-248。"
+}

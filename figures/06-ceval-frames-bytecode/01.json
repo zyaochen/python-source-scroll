@@ -1,0 +1,62 @@
+{
+  "type": "evolution_chain",
+  "title": "CPython 虚拟机四代演进：从巨型堆帧到尾调用分派",
+  "subtitle": "从 3.10 到 3.15，CPython 逐层拆掉了堆帧分配、C 栈递归、try 块栈与巨型分派循环四座大山",
+  "badge": "演进链",
+  "width": 1200,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "3.10 及以前",
+      "title": "堆帧链表与块栈 VM",
+      "problem": "每次调用都堆分配 PyFrameObject 并嵌套 C 栈帧，try 也须执行块栈字节码",
+      "breakthrough": "computed-gotos 取代 switch-case，把分支预测提速 15–20%",
+      "new_pain": "函数调用开销大、递归受限于 C 栈、非抛错 try 白跑两条指令",
+      "tone": "slate"
+    },
+    {
+      "era": "3.11–3.12",
+      "title": "连续栈帧与零开销异常",
+      "problem": "帧分配与 C 栈耦合成为 Faster CPython 的头号调用瓶颈",
+      "breakthrough": "_PyInterpreterFrame 连续栈提速 3–7%、内联调用提速 1–3%、异常表下沉元数据",
+      "new_pain": "帧所有权拆成双结构体，3.11 早期暴露析构悬空指针与 C 递归保护缺口",
+      "tone": "amber"
+    },
+    {
+      "era": "3.13–3.14",
+      "title": "尾调用分派与硬件栈保护",
+      "problem": "巨型 _PyEval_EvalFrameDefault 函数致寄存器溢出，借用局部仍频改计数",
+      "breakthrough": "Clang 19+ 尾调用提速 3–5%、LOAD_FAST_BORROW 省计数、OS 栈边界检测上线",
+      "new_pain": "LLVM 19 退化一度误报 10–15% 收益；硬件栈检查误伤 musl 与用户态切栈",
+      "tone": "teal"
+    },
+    {
+      "era": "3.15",
+      "title": "Win64 默认尾调用与可观测",
+      "problem": "Windows 缺少 computed-gotos 长期吃亏，用户态协程缺少栈边界通知接口",
+      "breakthrough": "MSVC 18 尾调用提速 15–20%、PEP 831 默认帧指针、SetStackProtection API",
+      "new_pain": "Tier 1 仍受限于解释器循环，更高上限依赖 Tier 2 uops 与 JIT（PY-07）",
+      "tone": "blue"
+    }
+  ],
+  "branches": [
+    {
+      "title": "零分配调用主线（帧与栈）",
+      "detail": "16 KiB _PyStackChunk 连续压帧 + 按需物化 PyFrameObject + _PyStackRef 借用/小整数标签",
+      "tone": "blue"
+    },
+    {
+      "title": "零开销控制流主线（分派与异常）",
+      "detail": "co_exceptiontable 变长表二分查找 + musttail/preserve_none 拆散巨型分派函数",
+      "tone": "green"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "核心判断",
+      "text": "3.11–3.15 没改 Python 语义，而是把调用、借用、异常与分派从热路径挪到冷路径或编译器约定里。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：CPython 3.15.3 源码与 Python 3.11/3.12/3.14/3.15 What's New、PEP 657/667/831。"
+}

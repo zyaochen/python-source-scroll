@@ -1,0 +1,55 @@
+{
+  "type": "evolution_chain",
+  "title": "CPython 对象布局从独立字典走向内联值与不透明头",
+  "subtitle": "Python 2.2 至 3.15 五代对象模型演进：压缩每实例内存、缩短属性路径并解耦二进制 ABI",
+  "badge": "演进主线",
+  "width": 1220,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "Python 2.2–2.6",
+      "title": "类型统一与类型缓存",
+      "problem": "旧式类与内置类型割裂，每次方法查找遍历整条继承链",
+      "breakthrough": "PEP 252/253 统一 type/object 与描述符协议；2.6 引入 4,096 槽 type_cache",
+      "new_pain": "每实例仍独立分配完整 __dict__，百万小对象膨胀严重",
+      "tone": "amber"
+    },
+    {
+      "era": "Python 3.3–3.6",
+      "title": "键共享与紧凑字典",
+      "problem": "同类百万实例重复存相同属性名哈希与指针",
+      "breakthrough": "PEP 412 拆分 ht_cached_keys 共享键表；3.6 紧凑双数组省约 20–25%",
+      "new_pain": "每实例仍需独立 PyDictObject 与值数组两次堆分配",
+      "tone": "slate"
+    },
+    {
+      "era": "Python 3.11–3.14",
+      "title": "预头管理与内联值数组",
+      "problem": "实例化仍走双次 malloc，且查属性需二次指针解引用",
+      "breakthrough": "3.11 Managed Dict 进预头；3.13 内联 PyDictValues；3.14 放宽至所有 tp_itemsize==0 堆类型",
+      "new_pain": "读 __dict__ 仍触发 64 B 物化；sys.getsizeof 漏计内联值",
+      "tone": "blue"
+    },
+    {
+      "era": "Python 3.12–3.15",
+      "title": "永生哨兵、无 GIL 与 abi3t",
+      "problem": "跨解释器/多线程争抢引用计数，旧 C 扩展直访对象头锁死演进",
+      "breakthrough": "PEP 683 永生对象；PEP 703 32 B 无 GIL 头；PEP 803 _Py_OPAQUE_PYOBJECT",
+      "new_pain": "非容器对象头增 16 B；旧扩展直改内部标志易破特化守卫",
+      "tone": "green"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "结构本质",
+      "text": "所有优化都围绕同一矛盾：动态 __dict__ 的灵活性 vs 固定偏移零间接访问的字节与延迟成本。",
+      "tone": "blue"
+    },
+    {
+      "title": "3.15.3 坐标",
+      "text": "4 属性普通类从早期约 280+ B 压到 104 B，__slots__ 压到 64 B；访问 __dict__ 仍会让普通类涨回 168 B。",
+      "tone": "amber"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Include/object.h、Objects/object_layout.md、Objects/typeobject.c；算例见 calc/01.py。"
+}

@@ -1,0 +1,39 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "同类实例共享键表并内联值数组以压薄 65% 内存",
+  "subtitle": "PEP 412 分体键表叠加 Python 3.11+ Py_TPFLAGS_INLINE_VALUES，免去每实例独立键表与 PyDictObject",
+  "badge": "归属边界",
+  "width": 1140,
+  "body_height": 470,
+  "nodes": [
+    {"id": "cls", "label": "PyHeapTypeObject", "tag": "ht_cached_keys (768 B)", "angle": -90, "tone": "blue", "icon": "crown"},
+    {"id": "o1", "label": "Instance #1", "tag": "Inline PyDictValues 96 B", "angle": -18, "tone": "green", "icon": "server"},
+    {"id": "o2", "label": "Instance #2", "tag": "Inline PyDictValues 96 B", "angle": 54, "tone": "green", "icon": "server"},
+    {"id": "mat", "label": "Instance #3.__dict__", "tag": "物化分体 dict 136 B", "angle": 126, "tone": "amber", "icon": "bolt"},
+    {"id": "deg", "label": "退化实例 #4", "tag": "写非 str 键 -> 632 B", "angle": 198, "tone": "red", "icon": "crash"}
+  ],
+  "groups": [
+    {"label": "共享键表快路径（dk_kind=DICT_KEYS_SPLIT）", "members": ["cls", "o1", "o2", "mat"], "tone": "green"},
+    {"label": "脱离共享并独立分配（combined table）", "members": ["deg"], "tone": "red"}
+  ],
+  "edges": [
+    {"from": "o1", "to": "cls", "label": "共享键表索引", "tone": "green", "curve": -16},
+    {"from": "o2", "to": "cls", "label": "共享键表索引", "tone": "green", "curve": 16},
+    {"from": "mat", "to": "cls", "label": "访问 __dict__ 按需物化", "tone": "amber", "curve": -14},
+    {"from": "cls", "to": "deg", "label": "dictresize 拷贝键表并解绑", "tone": "red", "dashed": true, "curve": 18}
+  ],
+  "side_notes": [
+    {
+      "title": "100 万实例 8 属性算例",
+      "text": "内联值路径仅 91.55 MiB（96 B/实例），物化分体 dict 129.70 MiB；一旦退化为独立 Unicode 表涨至 259.40 MiB，混入 1 个非 str 键更跳升至 602.72 MiB（6.58 倍）。",
+      "tone": "green"
+    },
+    {
+      "title": "退化触发红线",
+      "text": "类共享键表硬上限 SHARED_KEYS_MAX_SIZE = 30；动态拼装超 30 个不同属性名、写入非精确 str 键或调用 popitem() 都会迫使该实例转为独立合并表。",
+      "tone": "red"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Include/internal/pycore_dict.h（_PyInlineValuesSize）与 Objects/dictobject.c:7304-7404；算例见 calc/04.py。"
+}

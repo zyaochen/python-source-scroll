@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "选哈希容器先判可变性与键共享再定内存模型",
+  "subtitle": "按读写模式、是否作哈希键、规模与属性固定性逐层决策，避开键共享退化与删不缩容陷阱",
+  "badge": "选型树",
+  "width": 1160,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "是否只需成员判定/集合代数，且不需映射值或保序？"},
+    {"id": "o_set", "kind": "recommend", "label": "set（可变）或 frozenset（静态白名单 / 键）", "detail": "LINEAR_PROBES=9 优化未命中查询；静态常量集合尽量用 frozenset 获无锁读", "tone": "teal"},
+    {"id": "q2", "kind": "question", "label": "键值映射构造后是否只读，或需作 dict 键 / lru_cache 参数 / 跨线程共享？"},
+    {"id": "o_frz", "kind": "recommend", "label": "Python 3.15+ 内建 frozendict（PEP 814）", "detail": "O(1) 查找与 O(1) copy，顺序无关哈希，比 MappingProxyType 省一层包装且真正不可变", "tone": "green"},
+    {"id": "q3", "kind": "question", "label": "是否为百万级同类实例承载固定属性（<=30 个 str 键）？"},
+    {"id": "o_slot", "kind": "recommend", "label": "固定 __init__ 赋值保内联值，或 __slots__ 彻底去字典", "detail": "8 属性内联值仅 91.55 MiB/百万实例；绝不向 __dict__ 塞入非 str 键或超 30 个动态属性", "tone": "blue"},
+    {"id": "o_dict", "kind": "recommend", "label": "标准 dict（必要时用 OrderedDict.move_to_end）", "detail": "纯 str 键享 16 B 紧凑槽；若曾暴涨后大幅删减，主动 dict(d) 重建释放旧表", "tone": "amber"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：用 PYTHONHASHSEED=0 上线或拿 dict 当大吞吐滑动缓存", "detail": "禁随机种子重开 HashDoS 缺口；只删不重建会让 50,000 项跌至 100 项的表永久钉死 1.83 MiB", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_set", "label": "是（集合）", "tone": "teal"},
+    {"from": "q1", "to": "q2", "label": "否（键值映射）", "tone": "blue"},
+    {"from": "q2", "to": "o_frz", "label": "是（只读/可哈希）", "tone": "green"},
+    {"from": "q2", "to": "q3", "label": "否（需原地更新）", "tone": "blue"},
+    {"from": "q3", "to": "o_slot", "label": "是（实例属性）", "tone": "blue"},
+    {"from": "q3", "to": "o_dict", "label": "否（通用动态表）", "tone": "amber"},
+    {"from": "o_dict", "to": "warn", "label": "生产红线", "tone": "red"}
+  ],
+  "note": "依据 CPython 3.15.3 Objects/dictobject.c、Objects/setobject.c 与 PEP 412 / 814；算例见 calc/04.py。"
+}

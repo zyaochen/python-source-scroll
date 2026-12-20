@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "先判热点与类型形态再决定加速执行路线",
+  "subtitle": "按瓶颈位置、调用点单态性、进程寿命与无 GIL 需求逐层分流，避开负优化与内存膨胀",
+  "badge": "选型树",
+  "width": 1160,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "热点时间是否主要耗在纯 Python 字节码（而非 I/O 或 NumPy/C 扩展）？"},
+    {"id": "o_native", "kind": "recommend", "label": "保留标准 Tier 1，优化 I/O 或批量化 C 调用", "detail": "JIT 无法加速 C 扩展与系统调用；开启反而徒增编译与可执行页内存", "tone": "green"},
+    {"id": "q2", "kind": "question", "label": "纯 Python 热点是否存在高度多态调用点、动态改类或超短脚本寿命？"},
+    {"id": "o_refactor", "kind": "recommend", "label": "先做数据分桶 / 消除动态元编程 / 局部化变量", "detail": "稳住 PEP 659 单态命中率至 >95%，避免 53 次冷却失效与链深溢出", "tone": "amber"},
+    {"id": "q3", "kind": "question", "label": "长驻单线程纯 Python 算力瓶颈：需要 3x 以上提速还是原生 C 扩展兼容？"},
+    {"id": "o_pypy", "kind": "recommend", "label": "评估 PyPy 或用 Rust/PyO3 / Cython 下沉热循环", "detail": "PyPy 适合纯 Python 数值循环；需原生 C API 与多核则下沉到原生扩展", "tone": "purple"},
+    {"id": "o_jit", "kind": "recommend", "label": "灰度压测 PYTHON_JIT=1（3.15）或 CinderX", "detail": "核验内存余量 >=25% 且确认无负向回退，预留 PYTHON_JIT=0 一键回滚", "tone": "blue"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：在 Free-Threading 或未压测容器直接开 JIT", "detail": "3.15t 不支持 JIT；高代码覆盖 Web 服务盲开易现 -15% 退化与 RSS 突增", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_native", "label": "否（I/O / C 主导）", "tone": "green"},
+    {"from": "q1", "to": "q2", "label": "是（纯 Python 热点）", "tone": "blue"},
+    {"from": "q2", "to": "o_refactor", "label": "是（多态/短命）", "tone": "amber"},
+    {"from": "q2", "to": "q3", "label": "否（单态长驻）", "tone": "blue"},
+    {"from": "q3", "to": "o_pypy", "label": "需 >3x 加速", "tone": "purple"},
+    {"from": "q3", "to": "o_jit", "label": "需 100% CPython 兼容", "tone": "blue"},
+    {"from": "o_jit", "to": "warn", "label": "上线红线", "tone": "red"}
+  ],
+  "note": "依据 CPython 3.15.3 源码边界、PEP 744 / 836 实测与 calc/07.py 吞吐/内存算例。"
+}

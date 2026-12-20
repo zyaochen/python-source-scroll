@@ -1,0 +1,39 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "两遍符号表把变量静态收敛为五类作用域",
+  "subtitle": "Python/symtable.c 第一遍收集 DEF_* 标记，第二遍自顶向下传 bound、自底向上回传 free 升级 CELL",
+  "badge": "作用域拓扑",
+  "width": 1160,
+  "body_height": 460,
+  "nodes": [
+    {"id": "mod", "label": "ModuleBlock", "tag": "GLOBAL_EXPLICIT / IMPLICIT", "angle": -90, "tone": "slate", "icon": "server"},
+    {"id": "cls", "label": "ClassBlock", "tag": "不向内层暴露局部", "angle": -18, "tone": "amber", "icon": "server"},
+    {"id": "outer", "label": "FunctionBlock (外)", "tag": "LOCAL -> 升级 CELL", "angle": 54, "tone": "blue", "icon": "crown"},
+    {"id": "inner", "label": "FunctionBlock (内)", "tag": "捕获 FREE + PEP 709 内联", "angle": 126, "tone": "green", "icon": "bolt"},
+    {"id": "ann", "label": "Annotation / TypeParam", "tag": "PEP 649 & 695 隔离块", "angle": 198, "tone": "purple", "icon": "clock"}
+  ],
+  "groups": [
+    {"label": "闭包传导链（bound 下传 / free 回传）", "members": ["outer", "inner"], "tone": "blue"},
+    {"label": "模块级全局与延迟注解/泛型块", "members": ["mod", "cls", "ann"], "tone": "amber"}
+  ],
+  "edges": [
+    {"from": "outer", "to": "inner", "label": "下传 bound 集合", "tone": "blue", "curve": 16},
+    {"from": "inner", "to": "outer", "label": "回传 free 触发 analyze_cells", "tone": "green", "curve": 18},
+    {"from": "cls", "to": "inner", "label": "仅传递 __class__ 单元", "tone": "amber", "dashed": true, "curve": -16},
+    {"from": "mod", "to": "ann", "label": "AnnotationBlock 隔离求值", "tone": "purple", "dashed": true, "curve": 14}
+  ],
+  "side_notes": [
+    {
+      "title": "五类作用域编码",
+      "text": "LOCAL=1、GLOBAL_EXPLICIT=2、GLOBAL_IMPLICIT=3、FREE=4、CELL=5，编码在 ste_symbols 位 13–16（SCOPE_OFFSET = 12）。",
+      "tone": "blue"
+    },
+    {
+      "title": "PEP 709 内联推导",
+      "text": "3.12+ 列表/集合/字典推导不再新建子 FunctionBlock，在宿主块内以 ste_comp_inlined 栈暂存隔离迭代变量，微基准提速达 2 倍。",
+      "tone": "green"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Include/internal/pycore_symtable.h（7 类 _Py_block_ty）与 Python/symtable.c；PEP 709。"
+}

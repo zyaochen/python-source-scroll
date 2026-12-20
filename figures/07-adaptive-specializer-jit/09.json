@@ -1,0 +1,62 @@
+{
+  "type": "evolution_chain",
+  "title": "JIT 页对齐浪费七成内存并借合页与冷回收收敛",
+  "subtitle": "复盘 python/cpython#116017 与 #119730：从双页分配引爆 M1 80% RSS 到单页合并与冷执行器定期回收",
+  "badge": "事故治理",
+  "width": 1180,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "2024-02（初版）",
+      "title": "双页隔离分配",
+      "problem": "每条 trace 代码与数据分占独立 mmap 页，满足 W^X 隔离",
+      "breakthrough": "单执行器最小占 2 页（x86 8 KiB / M1 32 KiB），512 个冷出口白占 16 MiB",
+      "new_pain": "PR #114142 合入后 M1 Mac 最大 RSS 增幅从 ~15% 跳至 ~80%",
+      "tone": "red"
+    },
+    {
+      "era": "2024-05（量化）",
+      "title": "对齐填充达 71%",
+      "problem": "需定量拆解 _PyJIT_Compile 真实内存消耗去向",
+      "breakthrough": "macOS 跑 1,288,249 次编译：填充 15.36 GiB vs 载荷 6.27 GiB",
+      "new_pain": "单 trace 均长仅 5,230 B，却在 16 KiB 页下浪费 71.0% 空间",
+      "tone": "amber"
+    },
+    {
+      "era": "2024 下半年（减半）",
+      "title": "单页合并与去冷表",
+      "problem": "跨页分离让极短 trace 付出双倍对齐税",
+      "breakthrough": "PR #116845 合入单页六段布局 + PR #120960 移除冗余冷出口数组",
+      "new_pain": "长驻进程不断编译新 trace 后，陈旧冷执行器仍持续滞留 RSS",
+      "tone": "teal"
+    },
+    {
+      "era": "3.14–3.15（收敛）",
+      "title": "冷清理与代码精简",
+      "problem": "无回收上限会令长跑服务可执行页单调增长",
+      "breakthrough": "每 1000 次创建触发 InvalidateCold（PR #124443）+ 3.15 机器码瘦身",
+      "new_pain": "仍按单执行器整页 mmap，跨执行器 slab 共享页方案尚未落地",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "Linux x86-64（4 KiB 页）",
+      "detail": "5,000 条 5.2 KiB 执行器占 39.06 MiB（浪费 36.2%），页税相对可控",
+      "tone": "green"
+    },
+    {
+      "title": "Apple Silicon / ARM64（16 KiB 页）",
+      "detail": "同规模单页布局占 78.12 MiB（浪费 68.1%），较旧双页 156.25 MiB 减半",
+      "tone": "amber"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "工程教训",
+      "text": "OS 页粒度直接决定微型 JIT 缓存的真实 RSS；开启 PYTHON_JIT=1 前需按宿主机页大小核算可执行页预算。",
+      "tone": "blue"
+    }
+  ],
+  "note": "来源：python/cpython#116017、#119730、PR #116845 / #120960 / #124443 与 calc/07.py。"
+}

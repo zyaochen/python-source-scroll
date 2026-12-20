@@ -1,0 +1,28 @@
+{
+  "type": "state_machine",
+  "title": "list 扩缩容阈值与排序置空防重入状态机",
+  "subtitle": "Objects/listobject.c 中 list_resize() 的快慢路径分流与 list_sort_impl() 的 allocated = -1 护栏",
+  "badge": "状态机",
+  "width": 1140,
+  "row_height": 185,
+  "states": [
+    {"id": "fast", "label": "快路径复用", "sub": "allocated >= newsize 且未触发缩容", "row": 0, "col": 0, "tone": "green", "icon": "bolt"},
+    {"id": "grow", "label": "扩容重分配", "sub": "new_alloc = (n + n>>3 + 6) & ~3", "row": 0, "col": 1, "tone": "blue", "icon": "server"},
+    {"id": "shrink", "label": "缩容重分配", "sub": "n < allocated>>1 且 allocated > 32", "row": 1, "col": 0, "tone": "amber", "icon": "clock"},
+    {"id": "sorting", "label": "排序置空态", "sub": "ob_item=NULL, ob_size=0, alloc=-1", "row": 1, "col": 1, "tone": "red", "icon": "crash"}
+  ],
+  "transitions": [
+    {"from": "fast", "to": "grow", "label": "newsize > allocated", "tone": "blue", "curve": -22},
+    {"from": "grow", "to": "fast", "label": "realloc / QSBR 完成", "tone": "green", "curve": -22},
+    {"from": "fast", "to": "shrink", "label": "pop/del 跌破半容且 >32", "tone": "amber", "curve": -28},
+    {"from": "shrink", "to": "fast", "label": "缩容并更新 allocated", "tone": "green", "curve": -28},
+    {"from": "fast", "to": "sorting", "label": "进入 list.sort()", "tone": "red", "curve": 24},
+    {"from": "sorting", "to": "fast", "label": "alloc==-1 恢复；否则 ValueError", "tone": "blue", "style": "dashed", "curve": 24}
+  ],
+  "guards_title": "不变量与防抖护栏（CPython 3.15.3 Objects/listobject.c）",
+  "guards": [
+    "LIST_SMALL_ALLOCATED = 32（gh-158592）：容量 <= 32 时跳过缩容 realloc；list.pop() 在长度归零时直调 list_clear()",
+    "排序防重入：回调 __lt__ 或 key 若改动列表会把 allocated 改回 >= 0，排序收尾立刻抛 ValueError 并安全释放残余项"
+  ],
+  "note": "源码锚点：CPython 3.15.3 Objects/listobject.c list_resize()、py_list_resize() 与 list_sort_impl()。"
+}

@@ -1,0 +1,86 @@
+{
+  "type": "log_tape",
+  "title": "PyLongObject 以 lv_tag 与 30 位数组编码整数",
+  "subtitle": "LP64 标准构建下 24 B 基础头 + 4 B/digit；lv_tag 低 3 位编码符号与小整数永生位",
+  "badge": "内存剖面",
+  "width": 1140,
+  "panels": [
+    {
+      "label": "(a) 不同量级整数的 LP64 字节布局（PyLong_SHIFT = 30，sizeof(digit) = 4 B）",
+      "replicas": [
+        {
+          "label": "int(0) / 1024",
+          "role": "28 B · 1 digit",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "PyObject_HEAD (16 B)", "state": "committed"},
+            {"idx": 2, "term": 16, "cmd": "lv_tag (8 B)", "state": "committed"},
+            {"idx": 3, "term": 24, "cmd": "digit[0] (4 B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "int(2**30)",
+          "role": "32 B · 2 digits",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "PyObject_HEAD (16 B)", "state": "committed"},
+            {"idx": 2, "term": 16, "cmd": "lv_tag (8 B)", "state": "committed"},
+            {"idx": 3, "term": 24, "cmd": "digit[0]=0 (4 B)", "state": "committed"},
+            {"idx": 4, "term": 28, "cmd": "digit[1]=1 (4 B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "int(2**63-1)",
+          "role": "36 B · 3 digits",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "PyObject_HEAD (16 B)", "state": "committed"},
+            {"idx": 2, "term": 16, "cmd": "lv_tag (8 B)", "state": "committed"},
+            {"idx": 3, "term": 24, "cmd": "digit[0] (4 B)", "state": "committed"},
+            {"idx": 4, "term": 28, "cmd": "digit[1] (4 B)", "state": "committed"},
+            {"idx": 5, "term": 32, "cmd": "digit[2]=7 (4 B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "int(0) 仍分配 1 个 digit（28 B）；64 位上限需 3 个 30 位 digit（36 B，为 C int64 的 4.5 倍）"
+    },
+    {
+      "label": "(b) lv_tag 位布局与静态小整数池扩至 [-5, 1024]（Python 3.15 gh-133059）",
+      "replicas": [
+        {
+          "label": "lv_tag (64b)",
+          "role": "位域打包",
+          "icon": "bolt",
+          "tone": "blue",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 3, "cmd": "ndigits (61 b)", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "small_int (1 b)", "state": "committed"},
+            {"idx": 3, "term": 0, "cmd": "sign 0/1/2 (2 b)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "small_ints[]",
+          "role": "3.15 静态永生",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "-5..-1 (5个)", "state": "committed"},
+            {"idx": 2, "term": 5, "cmd": "0..256 (3.14旧)", "state": "committed"},
+            {"idx": 3, "term": 262, "cmd": "257..1024 (3.15新)", "state": "committed"},
+            {"idx": 4, "term": 1030, "cmd": "1025+ 堆分配", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "1,030 个静态小整数仅占 32.19 KiB（步长 32 B），较 3.14 的 8.19 KiB 多 24.0 KiB"
+    }
+  ],
+  "note": "来源：CPython 3.15.3 Include/cpython/longintrepr.h、Include/internal/pycore_runtime_structs.h 与 calc/02.py。"
+}

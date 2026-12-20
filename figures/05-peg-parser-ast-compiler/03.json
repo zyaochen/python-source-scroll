@@ -1,0 +1,74 @@
+{
+  "type": "log_tape",
+  "title": "Memo 挂在 Token 链表并由 Arena 批量释放",
+  "subtitle": "LP64 下 Parser/pegen.h 与 Python/pyarena.c 字节布局：每 Memo 32 B、Token 56 B、默认块 8,192 B",
+  "badge": "内存剖面",
+  "width": 1240,
+  "panels": [
+    {
+      "label": "(a) Parser/pegen.h 词法单元与记忆化节点（LP64 8 字节对齐）",
+      "replicas": [
+        {
+          "label": "Memo",
+          "role": "32 B / 项",
+          "icon": "bolt",
+          "tone": "blue",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "type+pad (8 B)", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "node* (8 B)", "state": "committed"},
+            {"idx": 3, "term": 16, "cmd": "mark+pad (8 B)", "state": "committed"},
+            {"idx": 4, "term": 24, "cmd": "next* (8 B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "Token",
+          "role": "56 B / 项",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "type+pad (8 B)", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "bytes* (8 B)", "state": "committed"},
+            {"idx": 3, "term": 16, "cmd": "loc+pad (24 B)", "state": "committed"},
+            {"idx": 4, "term": 40, "cmd": "memo* (8 B)", "state": "committed"},
+            {"idx": 5, "term": 48, "cmd": "meta* (8 B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "10,000 token 模块：Token 数组含指针表占 625.00 KiB；选择性记忆化（均 3 项/token）占 937.50 KiB，较全量（7.63 MiB）省 8.33 倍"
+    },
+    {
+      "label": "(b) Python/pyarena.c 编译期内存池：单向块链表 + a_objects 引用列表",
+      "replicas": [
+        {
+          "label": "block #1",
+          "role": "32 + 8,192 B",
+          "icon": "server",
+          "tone": "green",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "块头 (32 B)", "state": "committed"},
+            {"idx": 2, "term": 32, "cmd": "ASDL AST", "state": "committed"},
+            {"idx": 3, "term": 32, "cmd": "Memo (32 B)", "state": "committed"},
+            {"idx": 4, "term": 8224, "cmd": "next -> #2", "state": "committed"}
+          ]
+        },
+        {
+          "label": "PyArena",
+          "role": "一键回收",
+          "icon": "crown",
+          "tone": "purple",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "head/cur (16 B)", "state": "committed"},
+            {"idx": 2, "term": 16, "cmd": "a_objects (8 B)", "state": "committed"},
+            {"idx": 3, "term": 24, "cmd": "整块 Free+DECREF", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "AST 节点与 Memo 均不走引用计数，编译结束后由 _PyArena_Free() 一次性释放全部 8,192 B 块并统一 DECREF 常量对象"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Parser/pegen.h、Python/pyarena.c (DEFAULT_BLOCK_SIZE = 8192)；算例见 calc/05.py。"
+}

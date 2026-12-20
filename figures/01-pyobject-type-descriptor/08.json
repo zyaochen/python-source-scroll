@@ -1,0 +1,75 @@
+{
+  "type": "decision_tree",
+  "title": "数据载体先看实例规模与动态性再选 slots 或普通类",
+  "subtitle": "面向 CPython 3.15.3 内联值时代的对象布局选型树（规避过早优化与隐性物化）",
+  "badge": "选型决策",
+  "width": 1220,
+  "nodes": [
+    {
+      "id": "q1",
+      "kind": "question",
+      "label": "同类型常驻实例是否超 10 万个？",
+      "detail": "1 万个实例 40 B 差额仅 0.38 MiB",
+      "tone": "blue"
+    },
+    {
+      "id": "r_plain",
+      "kind": "recommend",
+      "label": "普通类 / @dataclass",
+      "detail": "靠内联值已有良好局部性；保留弱引用、cached_property 与调试便利",
+      "tone": "green"
+    },
+    {
+      "id": "q2",
+      "kind": "question",
+      "label": "字段是否固定且无需动态增删属性？",
+      "detail": "含 ORM/框架是否依赖 __dict__ 注入",
+      "tone": "blue"
+    },
+    {
+      "id": "q3",
+      "kind": "question",
+      "label": "是否要求严格不可变与元组解包？",
+      "detail": "注意 namedtuple 4 字段占 80 B",
+      "tone": "blue"
+    },
+    {
+      "id": "r_slots",
+      "kind": "recommend",
+      "label": "@dataclass(slots=True)",
+      "detail": "4 属性 64 B；继承链所有子类必显式声明 __slots__ = ()",
+      "tone": "green"
+    },
+    {
+      "id": "r_nt",
+      "kind": "recommend",
+      "label": "NamedTuple / frozen slots",
+      "detail": "需元组协议用 NamedTuple；只求不可变且省内存选 frozen=True, slots=True",
+      "tone": "teal"
+    },
+    {
+      "id": "r_dyn",
+      "kind": "recommend",
+      "label": "普通类 + 禁热路径 vars()",
+      "detail": "控制键数 <= 30 保共享键表；避免逐实例动态随机键名",
+      "tone": "amber"
+    },
+    {
+      "id": "anti",
+      "kind": "antipattern",
+      "label": "反模式：父类用 slots 子类漏写",
+      "detail": "同时背负 slot 偏移与完整 __dict__，内存反超纯普通类",
+      "tone": "red"
+    }
+  ],
+  "edges": [
+    {"from": "q1", "to": "r_plain", "label": "否（< 10 万）", "tone": "green"},
+    {"from": "q1", "to": "q2", "label": "是（>= 10 万）", "tone": "blue"},
+    {"from": "q2", "to": "q3", "label": "字段固定", "tone": "blue"},
+    {"from": "q2", "to": "r_dyn", "label": "需动态属性", "tone": "amber"},
+    {"from": "q3", "to": "r_slots", "label": "可变/纯结构", "tone": "green"},
+    {"from": "q3", "to": "r_nt", "label": "不可变/解包", "tone": "teal"},
+    {"from": "r_slots", "to": "anti", "label": "继承漏声明风险", "tone": "red"}
+  ],
+  "note": "依据 CPython 3.15.3 Objects/typeobject.c 与 calc/01.py 字节复算矩阵整理。"
+}

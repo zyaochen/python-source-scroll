@@ -1,0 +1,86 @@
+{
+  "type": "log_tape",
+  "title": "4 属性实例在普通类、物化字典与 slots 间差出百字节",
+  "subtitle": "LP64 标准构建下 4 属性类实例内存实测对照（CPython 3.15.3 源码公式与 Python 3.14.7 tracemalloc 核验）",
+  "badge": "内存差额",
+  "width": 1220,
+  "panels": [
+    {
+      "label": "(a) 三种主流布局单实例总分配字节数对比（1,000 万实例：610.4 MiB vs 991.8 MiB vs 1,602.2 MiB）",
+      "replicas": [
+        {
+          "label": "__slots__(4)",
+          "role": "64 B (省 38.5%)",
+          "icon": "bolt",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "PyGC_Head (16 B)", "state": "committed"},
+            {"idx": 2, "term": 16, "cmd": "PyObject (16 B)", "state": "committed"},
+            {"idx": 3, "term": 32, "cmd": "4 x PyObject* (32 B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "Plain(4) 内联",
+          "role": "104 B (基准)",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "PreHeader (16 B)", "state": "committed"},
+            {"idx": 2, "term": 16, "cmd": "PyGC_Head (16 B)", "state": "committed"},
+            {"idx": 3, "term": 32, "cmd": "PyObject (16 B)", "state": "committed"},
+            {"idx": 4, "term": 48, "cmd": "inline values (56 B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "物化 __dict__",
+          "role": "168 B (+61.5%)",
+          "icon": "clock",
+          "tone": "amber",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "Pre+GC (32 B)", "state": "committed"},
+            {"idx": 2, "term": 32, "cmd": "PyObject (16 B)", "state": "committed"},
+            {"idx": 3, "term": 48, "cmd": "inline values (56 B)", "state": "committed"},
+            {"idx": 4, "term": 104, "cmd": "PyDictObject (64 B)", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "若动态写入超共享键表上限的新键，还会退化为独立 combined dict（+184 B，总计 288 B，1,000 万实例占 2,746.6 MiB）"
+    },
+    {
+      "label": "(b) 常见对照：加 __weakref__ 或用 namedtuple 均为 80 B（比纯 __slots__ 多 16 B）",
+      "replicas": [
+        {
+          "label": "slots+weakref",
+          "role": "80 B (+16 B)",
+          "icon": "server",
+          "tone": "purple",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "PreHeader (16 B)", "state": "conflict"},
+            {"idx": 2, "term": 16, "cmd": "PyGC_Head (16 B)", "state": "committed"},
+            {"idx": 3, "term": 32, "cmd": "PyObject (16 B)", "state": "committed"},
+            {"idx": 4, "term": 48, "cmd": "4 x slot (32 B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "namedtuple(4)",
+          "role": "80 B (+16 B)",
+          "icon": "server",
+          "tone": "slate",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "PyGC_Head (16 B)", "state": "committed"},
+            {"idx": 2, "term": 16, "cmd": "PyVarObject (24 B)", "state": "committed"},
+            {"idx": 3, "term": 40, "cmd": "ob_hash (8 B)", "state": "conflict"},
+            {"idx": 4, "term": 48, "cmd": "4 x item (32 B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "CPython 3.14/3.15 PyTupleObject 新增 8 B ob_hash 缓存；只开 MANAGED_WEAKREF 仍分配整 16 B PreHeader"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Objects/typeobject.c:2612-2654、Include/cpython/tupleobject.h:5-13；算例见 calc/01.py。"
+}

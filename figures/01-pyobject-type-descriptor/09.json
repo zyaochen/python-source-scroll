@@ -1,0 +1,42 @@
+{
+  "type": "matrix_diff",
+  "title": "四类对象与描述符事故分别击穿布局、锁与缓存守卫",
+  "subtitle": "汇总第 5 章三起公开事故与一组示意算例的根因层、量化信号与工程根治路径",
+  "badge": "故障对照",
+  "width": 1240,
+  "name_col_title": "案例与来源",
+  "name_col_width": 220,
+  "columns": ["触发层", "核心根因机制", "量化影响", "根治与防线"],
+  "col_weights": [1.0, 2.2, 1.5, 2.1],
+  "rows": [
+    {
+      "name": "Oyster.com (2013)",
+      "subtitle": "benhoyt.com / 公开事故",
+      "badge": "布局",
+      "tone": "amber",
+      "cells": ["每实例 __dict__", "约 100 万个 3 属性 Image 实例重复分配独立字典", "4 台 6 GB 进程各省超 2 GB，合计省超 9 GB", "加 __slots__；现代 3.15 下仍需防 __dict__ 物化与退化"]
+    },
+    {
+      "name": "cached_property",
+      "subtitle": "cpython#87634 / #106292 / kombu#1804",
+      "badge": "描述符",
+      "tone": "red",
+      "cells": ["描述符协议", "描述符挂在类上致单把 RLock 串行全部实例；去锁误删 __get__ 查缓存破坏数据描述符子类", "多线程跨实例阻塞；3.12b3 子类每次重算；Kombu 3.12.0 抛 AttributeError", "3.12 去类锁并恢复 __dict__ 校验；子类自管同步"]
+    },
+    {
+      "name": "SWIG 版本标志",
+      "subtitle": "cpython#99293 (2022–2023)",
+      "badge": "缓存",
+      "tone": "purple",
+      "cells": ["tp_version_tag", "SWIG < 4.1.0 直清 VALID_VERSION_TAG 未调 PyType_Modified()，遗漏子类且破守卫", "调试构建触发断言崩溃；发布版存脏类型缓存与特化隐患", "全量改调 PyType_Modified()；文档标注标志内部禁用"]
+    },
+    {
+      "name": "风控特征缓存",
+      "subtitle": "第 5.4 节 / 示意算例",
+      "badge": "复合",
+      "tone": "blue",
+      "cells": ["slots + 版本标签", "子类漏写 slots + vars() + 动态键膨胀；200 req/s 改类属性 5.0 s 耗尽 1,000 版本", "800 万实例从 732.4 MiB 涨至 2.44 GiB 破 1,748 MiB 预算；属性读慢 13.75 倍", "CI 校验 __dict__ 缺失与热路径零类属性写入"]
+    }
+  ],
+  "note": "一手依据：benhoyt.com、cpython#87634/#106292/#99293、celery/kombu#1804 及 calc/01.py。"
+}

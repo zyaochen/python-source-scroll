@@ -1,0 +1,33 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "Python 3.15 用底层共享对象串起字节零拷贝交接",
+  "subtitle": "bytearray 内嵌 PyBytesObject 实现 take_bytes() 零拷贝移交，memoryview 经受管缓冲共享",
+  "badge": "归属边界",
+  "body_height": 470,
+  "nodes": [
+    {"id": "ba", "label": "bytearray", "tag": "64 B 头", "angle": -90, "tone": "blue", "icon": "server"},
+    {"id": "ob", "label": "ob_bytes_object", "tag": "底层 PyBytes", "angle": -18, "tone": "green", "icon": "crown"},
+    {"id": "by", "label": "bytes", "tag": "33+n B 不可变", "angle": 54, "tone": "green", "icon": "bolt"},
+    {"id": "mb", "label": "ManagedBuffer", "tag": "Py_buffer 快照", "angle": 126, "tone": "purple", "icon": "clock"},
+    {"id": "mv", "label": "memoryview", "tag": "184 B 切片视图", "angle": 198, "tone": "amber", "icon": "server"}
+  ],
+  "groups": [
+    {"label": "take_bytes() 零拷贝移交域", "members": ["ba", "ob", "by"], "tone": "green"},
+    {"label": "PEP 3118 借用锁定域 (ob_exports>0)", "members": ["ba", "mb", "mv"], "tone": "amber"}
+  ],
+  "edges": [
+    {"from": "ba", "to": "ob", "label": "独占持有", "tone": "blue", "curve": 14},
+    {"from": "ob", "to": "by", "label": "take_bytes 交出", "tone": "green", "curve": 16},
+    {"from": "ba", "to": "mb", "label": "导出缓冲", "tone": "purple", "curve": -16},
+    {"from": "mb", "to": "mv", "label": "零拷贝切片", "tone": "amber", "dashed": true, "curve": 14}
+  ],
+  "side_notes": [
+    {
+      "title": "峰值内存减半",
+      "text": "10 MiB bytearray 调 bytes(ba) 峰值占 20.0 MiB 且全量拷贝；3.15 调 ba.take_bytes() 峰值仅 10.0 MiB 且 0 B 拷贝（需 ob_exports == 0）。",
+      "tone": "green"
+    }
+  ],
+  "note": "来源：CPython 3.15.3 Objects/bytearrayobject.c（gh-139871）、Objects/memoryobject.c 与 calc/02.py。"
+}

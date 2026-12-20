@@ -1,0 +1,62 @@
+{
+  "type": "evolution_chain",
+  "title": "CPython 执行引擎历经四代演进走向模板 JIT",
+  "subtitle": "从通用分派到单指令特化、微操作追踪与 Copy-and-Patch，每一代都突破上代上限并带来新权衡",
+  "badge": "演进链",
+  "width": 1180,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "3.10 及以前",
+      "title": "通用字节码解释器",
+      "problem": "动态类型使每次属性查找与算术都重复查字典、走通用槽位",
+      "breakthrough": "单循环 switch / computed goto 统一分派，实现简明且 100% 兼容扩展",
+      "new_pain": "类型稳定时仍反复查表，纯 Python 循环吞吐长期停滞",
+      "tone": "slate"
+    },
+    {
+      "era": "3.11–3.12",
+      "title": "PEP 659 自适应特化",
+      "problem": "不引入重型 JIT 前提下，如何消掉热指令的通用分派税",
+      "breakthrough": "Quickening + 内联 CACHE 槽 + 90 条特化指令，3.11 提速 10–60%",
+      "new_pain": "优化局限于单条字节码，无法跨指令消冗余守卫与栈搬运",
+      "tone": "amber"
+    },
+    {
+      "era": "3.13–3.14",
+      "title": "Tier 2 投影与初版 JIT",
+      "problem": "跨字节码消除类型守卫与栈操作需要更细粒度的中间表示",
+      "breakthrough": "PEP 744 引入 uops 超级块与 LLVM 构建期 Copy-and-Patch 模板",
+      "new_pain": "3.14 表现介于 -10% 至 +20%，且页对齐曾致 macOS 内存大涨",
+      "tone": "teal"
+    },
+    {
+      "era": "3.15（现状）",
+      "title": "真实追踪与寄存器缓存",
+      "problem": "静态投影难覆盖动态分支，栈内存读写仍占主要开销",
+      "breakthrough": "TRACE_RECORD 真实录制 + 3 槽栈顶缓存，提速达 7–12% 且支持 GDB",
+      "new_pain": "互斥 Free-Threading；2026-10 撤回 PEP 836，3.16 拟移出主线",
+      "tone": "blue"
+    }
+  ],
+  "branches": [
+    {
+      "title": "3.15 默认生产主线：Tier 1 特化 + Tail-Call",
+      "detail": "零额外可执行页内存、兼容 Free-Threading，继续承担全部默认工作负载",
+      "tone": "green"
+    },
+    {
+      "title": "实验选配路线：PYTHON_JIT=1（3.13–3.15）",
+      "detail": "标准 GIL 构建下可灰度启用，纯 Python 数值循环收益显著，3.16 将移出 main",
+      "tone": "blue"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "核心判断",
+      "text": "PEP 659 已是所有 CPython 3.11+ 进程的基础设施；PEP 744 JIT 在 3.15 达 7–12% 提速但因维护与无 GIL 门槛在 3.16 暂退主线。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：CPython 3.15.3 源码与 Doc/whatsnew/3.11–3.15、PEP 659 / 744 / 836（核对于 2026 年 12 月）。"
+}

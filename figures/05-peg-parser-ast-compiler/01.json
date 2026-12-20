@@ -1,0 +1,62 @@
+{
+  "type": "evolution_chain",
+  "title": "编译前端从 LL(1) 演进到 PEG 与 CFG",
+  "subtitle": "从表驱动 LL(1) + CST 到 PEP 617 直出 AST、CFG 常量折叠与 marshal v6 的四代替换",
+  "badge": "演进链",
+  "width": 1240,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "1.0 – 3.8",
+      "title": "LL(1) + CST + 窥孔优化",
+      "problem": "仅看 1 个前瞻 token，语法受限且需两套 CST/AST 转换",
+      "breakthrough": "确定性状态表线性解析，内存极小，配合字节码窥孔折叠",
+      "new_pain": "带括号 with 与软关键字难表达，语法 hack 越堆越重",
+      "tone": "slate"
+    },
+    {
+      "era": "3.9 – 3.10",
+      "title": "PEP 617 PEG 直出 AST",
+      "problem": "LL(1) 无法支撑模式匹配与现代语法扩展",
+      "breakthrough": "pegen 规则直接构造 C AST，支持无限前瞻与左递归",
+      "new_pain": "回溯需选择性 (memo)，漏标规则会触发指数回溯 OOM",
+      "tone": "amber"
+    },
+    {
+      "era": "3.11 – 3.13",
+      "title": "CFG 独立与 PEP 709 内联",
+      "problem": "异常表、精细列号与推导式帧开销拉高编译执行成本",
+      "breakthrough": "拆分 flowgraph.c/assemble.c，推导式内联免建子帧",
+      "new_pain": "AST 与 CFG 双处优化耦合，局部借用加载尚未统一",
+      "tone": "blue"
+    },
+    {
+      "era": "3.14 – 3.15",
+      "title": "CFG 折叠 + 借用超指令",
+      "problem": "AST 折叠与 CFG 脱节，frozendict 与 lazy 缺前端支持",
+      "breakthrough": "常量折叠下沉 flowgraph.c，加 64 局部掩码与 marshal v6",
+      "new_pain": "编译器复杂度上升，外部工具需紧跟 3666 魔数与 AST 变动",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "确定性构建路线（PEP 552）",
+      "detail": "16 B pyc 头部引入 64 位 SipHash-1-3，替代易碰撞的整秒 mtime",
+      "tone": "teal"
+    },
+    {
+      "title": "冷启动提速路线（PEP 810）",
+      "detail": "3.15 新增 lazy 软关键字，推迟模块加载与编译直至首次引用",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "演进判断",
+      "text": "PEP 617 调优至距旧 LL(1) 速度与内存 10% 以内，却把语法维护成本与新特性门槛大幅拉低。",
+      "tone": "amber"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Grammar/python.gram、Python/flowgraph.c、Include/internal/pycore_magic_number.h 与 PEP 617/552/709。"
+}

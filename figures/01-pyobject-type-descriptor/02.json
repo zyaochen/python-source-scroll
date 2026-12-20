@@ -1,0 +1,52 @@
+{
+  "type": "log_tape",
+  "title": "标准与无 GIL 构建的普通对象同为 104 B 但结构迥异",
+  "subtitle": "LP64 下 4 属性普通类实例完整物理分配对比（Include/object.h 与 Include/internal/pycore_object.h）",
+  "badge": "内存剖面",
+  "width": 1280,
+  "panels": [
+    {
+      "label": "(a) 标准 GIL 构建（!Py_GIL_DISABLED）：presize 32 B + PyObject 16 B + inline values 56 B = 104 B",
+      "replicas": [
+        {
+          "label": "Plain(4)",
+          "role": "104 B 总分配",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 6,
+          "entries": [
+            {"idx": 1, "term": -32, "cmd": "weakref* (8 B)", "state": "normal"},
+            {"idx": 2, "term": -24, "cmd": "dict* (8 B)", "state": "normal"},
+            {"idx": 3, "term": -16, "cmd": "GC_Head (16 B)", "state": "normal"},
+            {"idx": 4, "term": 0, "cmd": "refcnt (8 B)", "state": "committed"},
+            {"idx": 5, "term": 8, "cmd": "ob_type* (8 B)", "state": "committed"},
+            {"idx": 6, "term": 16, "cmd": "values (56 B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "sys.getsizeof(obj) 仅计预头 32 B + basicsize 16 B = 48 B，漏计尾部 56 B 内联值数组"
+    },
+    {
+      "label": "(b) 无 GIL 构建（Py_GIL_DISABLED）：去 PyGC_Head(-16 B) 但 PyObject 扩至 32 B(+16 B)，同为 104 B",
+      "replicas": [
+        {
+          "label": "Plain(4) ft",
+          "role": "104 B 总分配",
+          "icon": "bolt",
+          "tone": "blue",
+          "commit_idx": 6,
+          "entries": [
+            {"idx": 1, "term": -16, "cmd": "weakref* (8 B)", "state": "normal"},
+            {"idx": 2, "term": -8, "cmd": "dict* (8 B)", "state": "normal"},
+            {"idx": 3, "term": 0, "cmd": "ob_tid (8 B)", "state": "committed"},
+            {"idx": 4, "term": 8, "cmd": "meta+loc (8 B)", "state": "committed"},
+            {"idx": 5, "term": 16, "cmd": "shd+type (16 B)", "state": "committed"},
+            {"idx": 6, "term": 32, "cmd": "values (56 B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "非 GC 小对象（如 float）无 PyGC_Head 可抵消，由 24 B 实增至 40 B（+66.7%）"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Include/object.h、Include/internal/pycore_object.h:855-958、pycore_dict.h:375；算例见 calc/01.py。"
+}

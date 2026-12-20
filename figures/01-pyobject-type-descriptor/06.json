@@ -1,0 +1,56 @@
+{
+  "type": "matrix_diff",
+  "title": "六类描述符由 tp_descr_set 决定是否压过实例字典",
+  "subtitle": "对照 Objects/descrobject.c、Objects/funcobject.c 与 Lib/functools.py 的底层槽位与查找优先级",
+  "badge": "协议对照",
+  "width": 1220,
+  "name_col_title": "描述符类型",
+  "name_col_width": 200,
+  "columns": ["tp_descr_get", "tp_descr_set", "分类(IsData)", "压过实例 __dict__", "典型用途与陷阱"],
+  "col_weights": [1.0, 1.0, 1.1, 1.0, 2.3],
+  "rows": [
+    {
+      "name": "property",
+      "subtitle": "PyProperty_Type",
+      "badge": "数据",
+      "tone": "blue",
+      "cells": ["property_descr_get", "property_descr_set", "数据描述符", "是（始终优先）", "只读 @property 仍填 tp_descr_set，禁实例字典遮蔽"]
+    },
+    {
+      "name": "__slots__ 成员",
+      "subtitle": "PyMemberDescr_Type",
+      "badge": "数据",
+      "tone": "green",
+      "cells": ["member_get", "member_set", "数据描述符", "是（始终优先）", "直读固定偏移，PEP 659 特化为 LOAD_ATTR_SLOT"]
+    },
+    {
+      "name": "C getset 属性",
+      "subtitle": "PyGetSetDescr_Type",
+      "badge": "数据",
+      "tone": "teal",
+      "cells": ["getset_get", "getset_set", "数据描述符", "是（始终优先）", "内建 __dict__/__weakref__ 与 C 扩展属性均用此类型"]
+    },
+    {
+      "name": "Python 函数",
+      "subtitle": "PyFunction_Type",
+      "badge": "非数据",
+      "tone": "purple",
+      "cells": ["func_descr_get", "NULL", "非数据描述符", "否（可被遮蔽）", "绑定 self 生成方法；同名实例属性可覆盖方法"]
+    },
+    {
+      "name": "classmethod / static",
+      "subtitle": "Objects/funcobject.c",
+      "badge": "非数据",
+      "tone": "slate",
+      "cells": ["cm/sm_descr_get", "NULL", "非数据描述符", "否（可被遮蔽）", "type_getattro 对 staticmethod 做零调用特判"]
+    },
+    {
+      "name": "cached_property",
+      "subtitle": "Lib/functools.py",
+      "badge": "非数据",
+      "tone": "amber",
+      "cells": ["__get__（写 __dict__）", "未定义", "非数据描述符", "否（缓存即遮蔽）", "靠写入 __dict__ 绕过后续调用；需 __dict__ 且可被覆写"]
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Objects/descrobject.c:1029 PyDescr_IsData() 仅判断 Py_TYPE(ob)->tp_descr_set != NULL。"
+}

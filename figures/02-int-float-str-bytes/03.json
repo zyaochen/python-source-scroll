@@ -1,0 +1,61 @@
+{
+  "type": "matrix_diff",
+  "title": "四类数值载体在 LP64 下的装箱体积与千万元素开销",
+  "subtitle": "对比原生 C/NumPy 连续数组与标准 GIL / Free-Threaded 装箱对象的内存倍率与复用机制",
+  "badge": "成本对照",
+  "width": 1160,
+  "name_col_width": 200,
+  "name_col_title": "数值载体",
+  "columns": ["单值 / 含 list 指针", "千万元素总内存", "相对原生倍率", "复用与缓存机制"],
+  "rows": [
+    {
+      "name": "C double / array('d')",
+      "subtitle": "NumPy float64 同口径",
+      "badge": "基准 1.0x",
+      "tone": "green",
+      "cells": [
+        "8 B 裸 IEEE 754 double",
+        "76.29 MiB（连续紧凑）",
+        "1.0x（零对象头）",
+        "无装箱，CPU 缓存行可装 8 值"
+      ]
+    },
+    {
+      "name": "float（标准 GIL）",
+      "subtitle": "Objects/floatobject.c",
+      "badge": "24 B 装箱",
+      "tone": "blue",
+      "cells": [
+        "24 B 对象 + 8 B 指针 = 32 B",
+        "305.18 MiB（含扩容 314.71 MiB）",
+        "4.0x（纯对象 3.0x）",
+        "每解释器 freelist 100 槽（2.34 KiB）"
+      ]
+    },
+    {
+      "name": "float（Py_GIL_DISABLED）",
+      "subtitle": "无 GIL 32 B 对象头",
+      "badge": "40 B 装箱",
+      "tone": "amber",
+      "cells": [
+        "40 B 对象 + 8 B 指针 = 48 B",
+        "457.76 MiB（无扩容基准）",
+        "6.0x（纯对象 5.0x）",
+        "对象头翻倍放大海量浮点堆占比"
+      ]
+    },
+    {
+      "name": "int 64 位值（标准 GIL）",
+      "subtitle": "2**63-1 需 3 digits",
+      "badge": "36 B 装箱",
+      "tone": "purple",
+      "cells": [
+        "36 B 对象 + 8 B 指针 = 44 B",
+        "343.32 MiB（纯对象）",
+        "4.5x（无 GIL 下 52 B = 6.5x）",
+        "仅 [-5, 1024] 命中永生静态池"
+      ]
+    }
+  ],
+  "note": "来源：CPython 3.15.3 Include/object.h、Include/cpython/floatobject.h、pycore_freelist_state.h 与 calc/02.py。"
+}

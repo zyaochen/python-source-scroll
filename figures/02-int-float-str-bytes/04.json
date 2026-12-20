@@ -1,0 +1,93 @@
+{
+  "type": "log_tape",
+  "title": "PEP 393 四种紧凑布局与 UTF-8 懒缓存放大效应",
+  "subtitle": "PEP 623 移除 wstr 后 ASCII 头缩至 40 B、非 ASCII 缩至 56 B；1 个宽字符可让整串 4 倍膨胀",
+  "badge": "内存剖面",
+  "width": 1220,
+  "panels": [
+    {
+      "label": "(a) 四类紧凑 str 在 LP64 下的头部偏移与单字符宽度（Python 3.12–3.15）",
+      "replicas": [
+        {
+          "label": "Compact ASCII",
+          "role": "40 + (n+1)*1 B",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "HEAD (16 B)", "state": "committed"},
+            {"idx": 2, "term": 16, "cmd": "len/hash (24 B)", "state": "committed"},
+            {"idx": 3, "term": 40, "cmd": "UCS1=UTF8 (1B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "Latin-1 / UCS-2",
+          "role": "56 + (n+1)*1|2 B",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "ASCII头 (40 B)", "state": "committed"},
+            {"idx": 2, "term": 40, "cmd": "utf8* (16 B)", "state": "committed"},
+            {"idx": 3, "term": 56, "cmd": "UCS1/2 (1|2B)", "state": "committed"},
+            {"idx": 4, "term": 0, "cmd": "懒分配 UTF8", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "Compact UCS-4",
+          "role": "56 + (n+1)*4 B",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "ASCII头 (40 B)", "state": "committed"},
+            {"idx": 2, "term": 40, "cmd": "utf8* (16 B)", "state": "committed"},
+            {"idx": 3, "term": 56, "cmd": "UCS4 (4 B/ch)", "state": "conflict"},
+            {"idx": 4, "term": 0, "cmd": "懒分配 UTF8", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "PEP 623 去掉 wstr/wstr_length 后，1,000 万条短 ASCII 省 76.29 MiB，非 ASCII 省 152.59 MiB"
+    },
+    {
+      "label": "(b) 100 万字符在混入宽字符与调用 PyUnicode_AsUTF8 后的体积跳变",
+      "replicas": [
+        {
+          "label": "纯 ASCII",
+          "role": "0.95 MiB (1.0x)",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "1 B/ch -> 0.95 MiB", "state": "committed"},
+            {"idx": 2, "term": 0, "cmd": "UTF-8 共享 (+0 B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "全中文 UCS-2",
+          "role": "1.91 -> 4.77 MiB",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 1, "term": 2, "cmd": "2 B/ch -> 1.91 MiB", "state": "committed"},
+            {"idx": 2, "term": 3, "cmd": "+UTF8 缓存 2.86 MiB", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "ASCII+1 Emoji",
+          "role": "3.81 -> 4.77 MiB",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 0,
+          "entries": [
+            {"idx": 1, "term": 4, "cmd": "4 B/ch -> 3.81 MiB", "state": "conflict"},
+            {"idx": 2, "term": 1, "cmd": "+UTF8 缓存 0.95 MiB", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "单条 100 万字符串因 1 个 emoji 与一次 AsUTF8 缓存可从 0.95 MiB 涨至 4.77 MiB（5.0x）"
+    }
+  ],
+  "note": "来源：CPython 3.15.3 Include/cpython/unicodeobject.h、Objects/unicodeobject.c 与 calc/02.py。"
+}

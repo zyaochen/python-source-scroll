@@ -1,0 +1,53 @@
+{
+  "type": "evolution_chain",
+  "title": "CPython 基础类型在内存与安全间的三代演进",
+  "subtitle": "从 PEP 393 弹性编码到 PEP 623/683 紧凑永生，再到 Python 3.15 零拷贝交接与扩池",
+  "badge": "演进链",
+  "cols": 3,
+  "steps": [
+    {
+      "era": "Python 3.3",
+      "title": "PEP 393 弹性字符串",
+      "problem": "窄/宽编译二选一，ASCII 与 emoji 被迫同宽存储",
+      "breakthrough": "按最大码位动态选 1/2/4 B 紧凑缓冲，ASCII 复用 UTF-8",
+      "new_pain": "单条串混入 1 个 emoji 即整串 4 倍膨胀，C API 懒缓存 UTF-8",
+      "tone": "slate"
+    },
+    {
+      "era": "Python 3.12",
+      "title": "紧凑头与永生对象",
+      "problem": "str 携冗余 wstr、int 承袭 PyVarObject、驻留触发写时复制",
+      "breakthrough": "PEP 623 去 wstr 省 8–16 B；_PyLongValue 与 PEP 683 永生落地",
+      "new_pain": "3.12 初版跳过永生驻留释放，引发子解释器与 ASAN 泄漏",
+      "tone": "blue"
+    },
+    {
+      "era": "Python 3.15",
+      "title": "扩池与零拷贝交接",
+      "problem": "bytearray 转 bytes 须全量 memcpy，小整数缓存止步 256",
+      "breakthrough": "小整数池扩至 [-5, 1024]；bytearray.take_bytes 与 PEP 782 落地",
+      "new_pain": "无 GIL 下对象头 32 B 且 sys.intern 强制永生，需防基数泄漏",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "低内存数值与文本路线",
+      "detail": "批量数值入 array/NumPy，文本隔离 4 B 字符并控制 PyUnicode_AsUTF8 缓存",
+      "tone": "teal"
+    },
+    {
+      "title": "高吞吐零拷贝字节路线",
+      "detail": "读切片走 memoryview，拼接交接用 bytearray.take_bytes() 与 PyBytesWriter",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "源码锚点（3.15.3）",
+      "text": "Objects/longobject.c、unicodeobject.c、bytearrayobject.c 与 memoryobject.c 定义了全部四类标量的内存与拷贝边界。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：PEP 393 / PEP 623 / PEP 683 / PEP 782 / CPython 3.15.3 源码与 gh-133059、gh-139871。"
+}

@@ -1,0 +1,29 @@
+{
+  "type": "state_machine",
+  "title": "dict 槽位与键表形态在删改与混键下的状态流转",
+  "subtitle": "Objects/dictobject.c 中 dk_indices 槽位状态与 DICT_KEYS_SPLIT/UNICODE/GENERAL 三种键表的单向退化",
+  "badge": "状态机",
+  "width": 1140,
+  "row_height": 186,
+  "states": [
+    {"id": "split", "label": "DICT_KEYS_SPLIT", "sub": "类共享纯 str 键（<=30 槽，ma_values!=NULL）", "row": 0, "col": 0, "tone": "green", "icon": "crown"},
+    {"id": "unicode", "label": "DICT_KEYS_UNICODE", "sub": "独立合并表，16 B/槽（仅精确 str）", "row": 0, "col": 1, "tone": "blue", "icon": "server"},
+    {"id": "dummy", "label": "DKIX_DUMMY (-2)", "sub": "删键留墓碑；dk_usable 不回增", "row": 0, "col": 2, "tone": "red", "icon": "crash"},
+    {"id": "general", "label": "DICT_KEYS_GENERAL", "sub": "通用合并表，24 B/槽（含 me_hash）", "row": 1, "col": 0, "tone": "amber", "icon": "bolt"},
+    {"id": "resize", "label": "dictresize(used*3)", "sub": "清墓碑、紧缩 dk_entries、按需缩容", "row": 1, "col": 2, "tone": "teal", "icon": "clock"}
+  ],
+  "transitions": [
+    {"from": "split", "to": "unicode", "label": "超 30 槽 / popitem()", "tone": "blue", "curve": -20},
+    {"from": "split", "to": "general", "label": "写非精确 str 键", "tone": "red", "curve": 18},
+    {"from": "unicode", "to": "general", "label": "混入非 str 键（不可逆）", "tone": "amber", "curve": 22},
+    {"from": "unicode", "to": "dummy", "label": "del d[k] 写墓碑", "tone": "red", "curve": -20},
+    {"from": "dummy", "to": "resize", "label": "dk_usable == 0 触发", "tone": "teal", "curve": -18},
+    {"from": "resize", "to": "unicode", "label": "清墓碑并重算索引", "tone": "green", "style": "dashed", "curve": 22}
+  ],
+  "guards_title": "运行时不变量（Objects/dictobject.c）",
+  "guards": [
+    "del d[k] 永不触发 dictresize()：只减 ma_used 并写 DKIX_DUMMY，50,000 项删至 100 项仍留存 1,922,480 B",
+    "标准构建下 find_empty_slot() 可复用 DKIX_DUMMY；Py_GIL_DISABLED 下 is_unusable_slot() 禁止复用以保无锁读安全"
+  ],
+  "note": "源码锚点：CPython 3.15.3 Objects/dictobject.c（is_unusable_slot、insert_combined_dict、dictresize、delitem_common）。"
+}

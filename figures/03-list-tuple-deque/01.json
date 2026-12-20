@@ -1,0 +1,62 @@
+{
+  "type": "evolution_chain",
+  "title": "CPython 顺序容器与排序的三代工程演进",
+  "subtitle": "从指针数组基础抽象走向哈希缓存、熵最优归并与无 GIL 延迟回收",
+  "badge": "演进链",
+  "width": 1180,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "2.3–3.10",
+      "title": "Timsort 与 64 槽 deque",
+      "problem": "通用对象比较昂贵，且单块动态数组头部删改呈 O(n) 退化",
+      "breakthrough": "1.125x 温和扩容、Timsort 自然段归并、64 槽双端块链 deque",
+      "new_pain": "原合并栈不变式存在越界缺陷，随机数据下固定 minrun 归并失衡",
+      "tone": "slate"
+    },
+    {
+      "era": "3.11",
+      "title": "Powersort 取代旧栈规则",
+      "problem": "旧栈规则在极端段长分布下归并代价远高于信息熵下界",
+      "breakthrough": "bpo-34561 切至 Munro-Wild Powersort，powerloop() 调度近熵最优",
+      "new_pain": "tuple 频繁作 dict 键仍重复算哈希，固定 minrun 未随长度微调",
+      "tone": "amber"
+    },
+    {
+      "era": "3.14",
+      "title": "tuple 哈希缓存与空闲池",
+      "problem": "热路径反复对同一元组算 xxHash，且长度 20 元组漏出 freelist",
+      "breakthrough": "gh-131525 新增 8 B ob_hash（mdp 提速 86%），补齐 1–20 桶与迭代器池",
+      "new_pain": "每条元组多付 8 B（40 B→48 B），del list[i] 仍遗漏缩容",
+      "tone": "teal"
+    },
+    {
+      "era": "3.15–3.15.3",
+      "title": "变长 minrun 与缩容止抖",
+      "problem": "非 2 的幂长度归并失衡、小列表缩容抖动、无 GIL 并发读重分配",
+      "breakthrough": "变长 minrun、LIST_SMALL_ALLOCATED=32、Lean 掩码修复与 QSBR",
+      "new_pain": "对象指针数组仍需 2 次寻址，百万 float 仍占紧凑数组 4.06 倍内存",
+      "tone": "blue"
+    }
+  ],
+  "branches": [
+    {
+      "title": "通用对象容器（list / tuple / deque）",
+      "detail": "存 PyObject* 指针数组，胜在动态异构、稳定排序与双端操作",
+      "tone": "blue"
+    },
+    {
+      "title": "紧凑数值缓冲（array.array / NumPy）",
+      "detail": "直接连续存放 C 标量（8 B double），省 75.3% 内存并吃满硬件预取",
+      "tone": "green"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "核心判断",
+      "text": "CPython 顺序容器的演进不断压榨比较、哈希与分配开销，但跨过装箱边界仍须切换紧凑缓冲。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：CPython 3.15.3 Objects/listobject.c、tupleobject.c、_collectionsmodule.c 与 calc/03.py。"
+}

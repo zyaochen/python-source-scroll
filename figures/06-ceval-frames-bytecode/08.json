@@ -1,0 +1,23 @@
+{
+  "type": "decision_tree",
+  "title": "遇到栈溢出先判纯 Python 还是 C 栈切栈边界",
+  "subtitle": "CPython 3.14–3.15 把纯 Python 递归与硬件 C 栈深度彻底解耦，按报错指纹与运行环境四步定位",
+  "badge": "诊断决策树",
+  "width": 1220,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "异常指纹是什么？", "detail": "maximum recursion depth vs Stack overflow (used X kB) / SIGSEGV", "tone": "blue"},
+    {"id": "r_py", "kind": "recommend", "label": "纯 Python 递归触顶（1000 帧）", "detail": "内联调用不占 C 栈；改迭代或调 sys.setrecursionlimit() 并预算 datastack 内存", "tone": "green"},
+    {"id": "q2", "kind": "question", "label": "是否含用户态切栈或 musl 线程？", "detail": "Boost make_fcontext / swapcontext / greenlet / Alpine 128 KiB pthread", "tone": "amber"},
+    {"id": "r_switch", "kind": "recommend", "label": "接入 SetStackProtection API", "detail": "3.15 切栈时调 ThreadState_SetStackProtection 并确保栈 >=48 KiB", "tone": "blue"},
+    {"id": "r_musl", "kind": "recommend", "label": "放大 C 线程栈并消除 C 重入", "detail": "musl 默认 128 KiB 仅余 92 KiB；调大 threading.stack_size() 或改写纯 Python", "tone": "teal"},
+    {"id": "r_bad", "kind": "antipattern", "label": "盲调 setrecursionlimit(100000)", "detail": "无法绕过 C 栈软硬红线（16/32 KiB 裕量）；若 C 扩展漏检将直接触发 SIGSEGV", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "r_py", "label": "maximum recursion depth exceeded", "tone": "green"},
+    {"from": "q1", "to": "q2", "label": "Stack overflow (used X kB) / Fatal", "tone": "amber"},
+    {"from": "q2", "to": "r_switch", "label": "Boost / Fibers / 协程切栈", "tone": "blue"},
+    {"from": "q2", "to": "r_musl", "label": "Alpine musl 或深层 C->Py 回调", "tone": "teal"},
+    {"from": "q2", "to": "r_bad", "label": "误以为调高 Python 递归上限可解", "tone": "red"}
+  ],
+  "note": "源码锚点：CPython 3.15.3 Python/ceval.c:157-364、pycore_pythonrun.h:48-68 与 cpython#131338 / #139653。"
+}

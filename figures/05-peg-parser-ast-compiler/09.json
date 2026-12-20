@@ -1,0 +1,31 @@
+{
+  "type": "spacetime",
+  "title": "漏标 memo 触发指数回溯在 28 层吞尽内存",
+  "subtitle": "还原 cpython#93671：Python 3.10.5 解析深层 match/case 嵌套模式时无缓存重复分叉导致 24 GB OOM",
+  "badge": "故障复盘",
+  "width": 1160,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "src", "label": "match / case", "role": "深层嵌套序列模式", "tone": "slate", "icon": "server"},
+    {"id": "rule", "label": "closed_pattern", "role": "未标 (memo) 规则", "tone": "red", "icon": "bolt"},
+    {"id": "arena", "label": "PyArena 8 KiB", "role": "只进不出内存池", "tone": "amber", "icon": "server"},
+    {"id": "os", "label": "Linux OOM", "role": "内存耗尽终止", "tone": "purple", "icon": "crash"}
+  ],
+  "events": [
+    {"node": "rule", "t": 2.4, "kind": "dot", "label": "分支 1 失败回退 mark", "tone": "amber"},
+    {"node": "rule", "t": 4.8, "kind": "dot", "label": "分支 2 重跑内层 2^d 次", "tone": "red"},
+    {"node": "arena", "t": 6.8, "t2": 8.4, "kind": "gc_pause", "label": "废弃 AST 节点塞满 ~24 GB", "pos": "above", "tone": "red"},
+    {"node": "os", "t": 9.2, "kind": "crash", "label": "SIGKILL (OOM)", "tone": "red"}
+  ],
+  "messages": [
+    {"from": "src", "to": "rule", "t1": 0.7, "t2": 1.6, "label": "case [[[[...]]]]:", "mono": true, "tone": "slate"},
+    {"from": "rule", "to": "arena", "t1": 1.9, "t2": 2.8, "label": "_PyArena_Malloc(AST)", "mono": true, "tone": "amber"},
+    {"from": "rule", "to": "arena", "t1": 3.4, "t2": 4.4, "label": "回溯丢弃旧节点再分配", "tone": "red", "dashed": true},
+    {"from": "rule", "to": "arena", "t1": 5.2, "t2": 6.4, "label": "d=28 -> 2^28 路径 (~25 GiB)", "tone": "red"},
+    {"from": "arena", "to": "os", "t1": 8.5, "t2": 9.1, "label": "RSS 撞破物理内存上限", "tone": "purple"}
+  ],
+  "callouts": [
+    {"node": "rule", "t": 5.0, "text": "PR #93680 仅在 closed_pattern 与 star_pattern 补加两处 (memo)，100 层嵌套访问从 2^100 降至 <=200 步。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "源码与事故锚点：cpython#93671、PR #93680（Grammar/python.gram）与 Python/pyarena.c；指数估算见 calc/05.py。"
+}

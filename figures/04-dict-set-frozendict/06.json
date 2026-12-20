@@ -1,0 +1,61 @@
+{
+  "type": "matrix_diff",
+  "title": "CPython 字符串哈希经三代演进走向 SipHash-1-3",
+  "subtitle": "Python/pyhash.c 与 Include/pyhash.h 中四类哈希算法在轮数、随机密钥与抗 HashDoS 边界上的对照",
+  "badge": "哈希对照",
+  "width": 1180,
+  "name_col_width": 200,
+  "name_col_title": "哈希算法",
+  "columns": ["适用版本与对象", "随机密钥与轮数", "抗 HashDoS 能力", "性能与已知边界"],
+  "rows": [
+    {
+      "name": "Modified FNV",
+      "subtitle": "Py_HASH_FNV",
+      "badge": "旧版/兜底",
+      "tone": "red",
+      "cells": [
+        "Python <= 3.3 默认；现仅无 64 位对齐平台兜底",
+        "3.3 起加 128-bit prefix/suffix 盐；单步乘异或",
+        "弱：无密码学扩散，即使加盐仍存在通用等价碰撞构造",
+        "实现最简；CVE-2012-1150 28C3 攻击主目标"
+      ]
+    },
+    {
+      "name": "SipHash-2-4",
+      "subtitle": "PEP 456 (3.4–3.10)",
+      "badge": "高安全基线",
+      "tone": "amber",
+      "cells": [
+        "Python 3.4–3.10 默认 str / bytes / memoryview 哈希",
+        "128-bit 随机 k0/k1；每 8 B 2 轮压缩 + 4 轮终结",
+        "强：伪随机函数族，未知密钥下无法构造系统碰撞",
+        "短字符串（<16 B）计算占比偏高，拖慢高频键查询"
+      ]
+    },
+    {
+      "name": "SipHash-1-3",
+      "subtitle": "Py_HASH_SIPHASH13",
+      "badge": "3.11+ 默认",
+      "tone": "blue",
+      "cells": [
+        "Python 3.11–3.15.3 默认 str / bytes 哈希",
+        "128-bit 随机 k0/k1；每 8 B 1 轮压缩 + 3 轮终结",
+        "强：抵御远程 HashDoS（须勿设 PYTHONHASHSEED=0）",
+        "短串提速约 30%；Py_HASH_CUTOFF=0 默认禁 DJBX33A"
+      ]
+    },
+    {
+      "name": "数值取模哈希",
+      "subtitle": "2^61 - 1 (LP64)",
+      "badge": "确定性哈希",
+      "tone": "slate",
+      "cells": [
+        "int / float / Decimal / Fraction（不受种子影响）",
+        "无随机密钥；对梅森素数 P = 2^61 - 1 取模",
+        "零抗碰撞：攻击者可直接传入 k * (2^61 - 1) 整数序列",
+        "保证 1 == 1.0 == Decimal('1') 同哈希；hash(-1) 映为 -2"
+      ]
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Python/pyhash.c、Include/pyhash.h、Include/cpython/pyhash.h 与 Python/bootstrap_hash.c。"
+}

@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "Python 顺序容器先判形态与规模再选底层结构",
+  "subtitle": "沿元素同质性、读写模式与头部修改频率四层分叉，规避装箱膨胀与 O(n²) 陷阱",
+  "badge": "选型决策",
+  "width": 1160,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "数据是否为大规模同质数值/字节（>1 万项）？"},
+    {"id": "o_num", "kind": "recommend", "label": "array.array / memoryview / numpy.ndarray", "detail": "省 75.3% 内存且每 64 B 缓存行存 8 个 double，批算交给 C/SIMD", "tone": "green"},
+    {"id": "q2", "kind": "question", "label": "集合创建后是否只读或需要作 dict/set 键？"},
+    {"id": "o_tup", "kind": "recommend", "label": "tuple（单块不可变 + ob_hash 缓存）", "detail": "零过度分配、长度 1–20 命中 freelist、纯原子元素免 GC 扫描", "tone": "teal"},
+    {"id": "q3", "kind": "question", "label": "是否存在高频头部出队（pop(0)/insert(0)）或定长窗口？"},
+    {"id": "o_deq", "kind": "recommend", "label": "collections.deque（可配 maxlen）", "detail": "64 槽双端块链保证两端严格 O(1)，单条 NEEDS_TRIM 宏自动裁剪", "tone": "amber"},
+    {"id": "o_lst", "kind": "recommend", "label": "list（动态数组 + Powersort 排序）", "detail": "随机索引 O(1)、尾插均摊 O(1)、原地稳定排序与切片最便捷", "tone": "blue"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：用 list.pop(0) 排空长队列", "detail": "排空 32 万项搬移 381.47 GiB 指针，已引发 NLTK / CairoSVG 高危 DoS", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_num", "label": "是（同质标量）", "tone": "green"},
+    {"from": "q1", "to": "q2", "label": "否（异构对象）", "tone": "blue"},
+    {"from": "q2", "to": "o_tup", "label": "是（只读/可哈希）", "tone": "teal"},
+    {"from": "q2", "to": "q3", "label": "否（需原地修改）", "tone": "blue"},
+    {"from": "q3", "to": "o_deq", "label": "是（头部/窗口）", "tone": "amber"},
+    {"from": "q3", "to": "o_lst", "label": "否（尾插/索引/排序）", "tone": "blue"},
+    {"from": "o_lst", "to": "warn", "label": "误用警示", "tone": "red"}
+  ],
+  "note": "依据：CPython 3.15.3 源码常量、calc/03.py 与 CVE-2026-126298 / CVE-2026-107378 复盘。"
+}

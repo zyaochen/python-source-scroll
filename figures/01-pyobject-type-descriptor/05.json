@@ -1,0 +1,31 @@
+{
+  "type": "spacetime",
+  "title": "一次 obj.x 读取穿过特化缓存、类型缓存与描述符链",
+  "subtitle": "CPython 3.15.3 从字节码 LOAD_ATTR 到 _PyObject_GenericGetAttrWithDict 的快慢路径时序",
+  "badge": "查找时序",
+  "width": 1200,
+  "lane_height": 100,
+  "nodes": [
+    {"id": "vm", "label": "Bytecode VM", "role": "LOAD_ATTR / 659", "tone": "blue", "icon": "bolt"},
+    {"id": "tcache", "label": "type_cache", "role": "4,096 槽哈希表", "tone": "green", "icon": "server"},
+    {"id": "mro", "label": "MRO & Descr", "role": "tp_mro / descr", "tone": "purple", "icon": "crown"},
+    {"id": "inst", "label": "Instance", "role": "inline / __dict__", "tone": "amber", "icon": "server"}
+  ],
+  "messages": [
+    {"from": "vm", "to": "inst", "t1": 0.6, "t2": 1.6, "label": "快路径：tag 守卫命中直读偏移", "tone": "green"},
+    {"from": "vm", "to": "tcache", "t1": 2.9, "t2": 3.8, "label": "慢路径：MCACHE_HASH(tag, name)", "mono": true, "tone": "blue"},
+    {"from": "tcache", "to": "mro", "t1": 4.2, "t2": 5.1, "label": "未命中：find_name_in_mro()", "mono": true, "tone": "amber", "style": "dashed"},
+    {"from": "mro", "to": "vm", "t1": 5.5, "t2": 6.4, "label": "1. 数据描述符优先 (tp_descr_set!=NULL)", "tone": "purple"},
+    {"from": "vm", "to": "inst", "t1": 6.9, "t2": 7.8, "label": "2. 读 inline values 或 __dict__", "tone": "amber"},
+    {"from": "vm", "to": "mro", "t1": 8.3, "t2": 9.2, "label": "3. 否则调非数据描述符 / 类属性", "tone": "purple", "style": "dashed"}
+  ],
+  "events": [
+    {"node": "vm", "t": 1.8, "label": "LOAD_ATTR_SLOT (~8 ns)", "tone": "green", "kind": "commit", "pos": "above"},
+    {"node": "tcache", "t": 5.3, "label": "回填 entry->version", "tone": "blue", "kind": "dot", "pos": "above"},
+    {"node": "inst", "t": 8.0, "label": "未命中 -> __getattr__ 兜底", "tone": "red", "kind": "dot", "pos": "below"}
+  ],
+  "callouts": [
+    {"node": "vm", "t": 6.8, "text": "特化生效时跳过 type_cache 与描述符调用；类变更触发 tag 归零后自动退回慢路径。", "side": "top", "tone": "blue"}
+  ],
+  "note": "源码锚点：CPython 3.15.3 Objects/object.c:1893-2013、Objects/typeobject.c:6462-6542、Python/specialize.c:840-976。"
+}

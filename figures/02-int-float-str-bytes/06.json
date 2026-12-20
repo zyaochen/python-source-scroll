@@ -1,0 +1,29 @@
+{
+  "type": "spacetime",
+  "title": "bytes 切片循环复制 12.5 GiB，memoryview 零拷贝直达",
+  "subtitle": "10 MiB 网络帧按 4 KiB 步进解析 2,560 轮：bytes_subscript 全量 memcpy vs 共享视图指针平移",
+  "badge": "时序漫话",
+  "width": 1120,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "app", "label": "解析循环", "role": "2,560 轮 × 4 KiB", "tone": "blue", "icon": "bolt"},
+    {"id": "bytes", "label": "bytes 切片路径", "role": "buf = buf[4096:]", "tone": "red", "icon": "crash"},
+    {"id": "mv", "label": "memoryview 路径", "role": "mv[off:off+4096]", "tone": "green", "icon": "crown"},
+    {"id": "ba", "label": "bytearray 底层", "role": "ob_exports 守卫", "tone": "amber", "icon": "server"}
+  ],
+  "events": [
+    {"node": "bytes", "t": 3.0, "t2": 6.4, "kind": "gc_pause", "label": "O(N^2/B) 拷贝 12.50 GiB", "pos": "above", "tone": "red"},
+    {"node": "mv", "t": 4.2, "kind": "dot", "label": "仅建 184 B 视图头，数据拷贝 0 B", "tone": "green"},
+    {"node": "ba", "t": 8.6, "kind": "crash", "label": "ob_exports>0 报 BufferError", "tone": "amber"}
+  ],
+  "messages": [
+    {"from": "app", "to": "bytes", "t1": 0.9, "t2": 2.2, "label": "buf[4096:] -> Malloc+memcpy(10 MiB)", "mono": true, "tone": "red"},
+    {"from": "app", "to": "mv", "t1": 1.8, "t2": 3.2, "label": "mv[off:off+4096] -> 改 view.buf", "mono": true, "tone": "green"},
+    {"from": "mv", "to": "ba", "t1": 5.5, "t2": 6.8, "label": "ob_exports++ 锁住底层缓冲", "mono": true, "tone": "amber"},
+    {"from": "app", "to": "ba", "t1": 7.2, "t2": 8.3, "label": "未 release() 时 append/resize", "mono": true, "tone": "red", "dashed": true}
+  ],
+  "callouts": [
+    {"node": "mv", "t": 7.4, "text": "规范写法：with memoryview(ba) as mv: 退出块即自动 release() 并归零 ob_exports。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "来源：CPython 3.15.3 Objects/bytesobject.c、Objects/memoryobject.c、Objects/bytearrayobject.c 与 calc/02.py。"
+}

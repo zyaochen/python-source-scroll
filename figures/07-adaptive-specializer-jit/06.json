@@ -1,0 +1,59 @@
+{
+  "type": "log_tape",
+  "title": "模板编译将机器码与跳转表拼进可执行页",
+  "subtitle": "Python/jit.c _PyJIT_Compile 在单次匿名 mmap 内顺序布局六段区域，随后清指令缓存并切为只读可执行",
+  "badge": "JIT 内存页",
+  "width": 1240,
+  "panels": [
+    {
+      "label": "(a) _PyJIT_Compile 单页连续布局（总上限 PY_MAX_JIT_CODE_SIZE = 1 MiB - 1，末尾追加 _FATAL_ERROR 哨兵）",
+      "replicas": [
+        {
+          "label": "mmap 页块",
+          "role": "W^X 保护",
+          "icon": "bolt",
+          "tone": "blue",
+          "commit_idx": 6,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "Stencils + FATAL", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "Trampoline 16B", "state": "committed"},
+            {"idx": 3, "term": 2, "cmd": "code_pad 8B", "state": "committed"},
+            {"idx": 4, "term": 3, "cmd": "Stencil 常量区", "state": "committed"},
+            {"idx": 5, "term": 4, "cmd": "GOT 槽位 8B", "state": "committed"},
+            {"idx": 6, "term": 5, "cmd": "page_padding", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "写入时权限 PROT_READ|PROT_WRITE；拷贝与松弛补丁完毕后调用 __builtin___clear_cache 与 mprotect(PROT_READ|PROT_EXEC)"
+    },
+    {
+      "label": "(b) 5,230 B 均长 Trace 的页对齐浪费对比（x86-64 4 KiB 页 vs Apple Silicon 16 KiB 页，算例 calc/07.py）",
+      "replicas": [
+        {
+          "label": "Linux x86-64",
+          "role": "4 KiB 页",
+          "icon": "server",
+          "tone": "green",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "载荷 5,230 B", "state": "committed"},
+            {"idx": 2, "term": 5, "cmd": "填充 2,962 B (36%)", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "macOS ARM64",
+          "role": "16 KiB 页",
+          "icon": "clock",
+          "tone": "amber",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "载荷 5,230 B", "state": "committed"},
+            {"idx": 2, "term": 5, "cmd": "填充 11,154 B (68%)", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "单页合并（PR #116845）把 ARM64 最小分配从双页 32 KiB 减半至 16 KiB，但短 trace 在 16 KiB 页下仍浪费 68%–94% 空间"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Python/jit.c:643-726 与 Include/internal/pycore_jit.h；实测数据见 cpython#119730 与 calc/07.py。"
+}

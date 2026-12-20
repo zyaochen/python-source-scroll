@@ -1,0 +1,31 @@
+{
+  "type": "spacetime",
+  "title": "内联调用免去 C 栈帧并在返回时沿垫片安全退出",
+  "subtitle": "Python/bytecodes.c（CALL_PY_EXACT_ARGS / _PUSH_FRAME / _RETURN_VALUE / INTERPRETER_EXIT）全时序",
+  "badge": "调用时序",
+  "width": 1180,
+  "lane_height": 108,
+  "nodes": [
+    {"id": "c_caller", "label": "C 入口 / EntryFrame", "role": "C 栈垫片帧", "tone": "slate", "icon": "server"},
+    {"id": "caller", "label": "Python Caller 帧", "role": "datastack 帧 #1", "tone": "blue", "icon": "bolt"},
+    {"id": "datastack", "label": "tstate->datastack", "role": "16 KiB 连续块", "tone": "green", "icon": "server"},
+    {"id": "callee", "label": "Python Callee 帧", "role": "datastack 帧 #2", "tone": "teal", "icon": "bolt"}
+  ],
+  "messages": [
+    {"from": "c_caller", "to": "caller", "t1": 6, "t2": 14, "label": "压入 _PyEntryFrame(INTERPRETER_EXIT)", "tone": "slate"},
+    {"from": "caller", "to": "datastack", "t1": 24, "t2": 32, "label": "_PyFrame_PushUnchecked(+co_framesize)", "tone": "green"},
+    {"from": "caller", "to": "callee", "t1": 36, "t2": 46, "label": "_SAVE_RETURN_OFFSET + _PUSH_FRAME(零 C 栈)", "tone": "blue"},
+    {"from": "callee", "to": "datastack", "t1": 60, "t2": 68, "label": "先摘链再 _PyEval_FrameClearAndPop", "tone": "amber"},
+    {"from": "callee", "to": "caller", "t1": 70, "t2": 78, "label": "_RETURN_VALUE: LOAD_IP(return_offset)", "tone": "teal"},
+    {"from": "caller", "to": "c_caller", "t1": 86, "t2": 94, "label": "命中垫片 INTERPRETER_EXIT -> return C", "tone": "slate"}
+  ],
+  "events": [
+    {"node": "caller", "t": 18, "label": "检查栈空间与 py_recursion_remaining", "tone": "blue", "pos": "above"},
+    {"node": "callee", "t": 53, "label": "同一 _PyEval_EvalFrameDefault 内执行", "tone": "teal", "pos": "below"},
+    {"node": "c_caller", "t": 96, "label": "退回 C 调用者", "tone": "green", "kind": "commit", "pos": "above"}
+  ],
+  "callouts": [
+    {"node": "datastack", "t": 45, "text": "纯 Python 互调只移动 datastack_top 指针，不消费 1 字节 C 机器栈", "side": "bottom", "tone": "green"}
+  ],
+  "note": "源码锚点：CPython 3.15.3 Python/ceval.c:1300-1336、Python/bytecodes.c:1544-1593 与 4615-4669。"
+}

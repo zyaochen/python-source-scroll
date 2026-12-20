@@ -1,0 +1,26 @@
+{
+  "type": "state_machine",
+  "title": "字符串驻留四态流转决定对象能否被引用计数回收",
+  "subtitle": "对照 InternalDocs/string_interning.md 与 unicodeobject.c，GIL 与无 GIL 回收语义分化",
+  "badge": "状态机涂鸦",
+  "row_height": 176,
+  "states": [
+    {"id": "s0", "label": "SSTATE_NOT_INTERNED (0)", "sub": "普通堆字符串，计数归零即回收", "row": 0, "col": 0, "tone": "slate", "icon": "server"},
+    {"id": "s1", "label": "SSTATE_INTERNED_MORTAL (1)", "sub": "入解释器驻留表，两处表引用不计入 refcnt", "row": 0, "col": 1, "tone": "blue", "icon": "clock"},
+    {"id": "s2", "label": "SSTATE_INTERNED_IMMORTAL (2)", "sub": "动态永生驻留，运行期常驻至解释器退出", "row": 1, "col": 1, "tone": "amber", "icon": "bolt"},
+    {"id": "s3", "label": "SSTATE_INTERNED_STATIC (3)", "sub": "空串/256 Latin-1/_Py_ID，全局静态永生", "row": 1, "col": 0, "tone": "green", "icon": "crown"}
+  ],
+  "transitions": [
+    {"from": "s0", "to": "s1", "label": "sys.intern() / 常量折叠(GIL)", "tone": "blue", "curve": -34},
+    {"from": "s1", "to": "s0", "label": "unicode_dealloc 摘表释放", "tone": "green", "style": "dashed", "curve": -34},
+    {"from": "s1", "to": "s2", "label": "_PyUnicode_InternImmortal", "tone": "amber", "curve": 74},
+    {"from": "s0", "to": "s2", "label": "co_names / Py_GIL_DISABLED", "tone": "red", "curve": -36},
+    {"from": "s0", "to": "s3", "label": "运行时启动 InternStatic", "tone": "green", "curve": -62}
+  ],
+  "guards_title": "驻留与内存护栏（Interning Guards）",
+  "guards": [
+    "GIL 构建下编译期常量仅全 ASCII 且满足 [a-zA-Z0-9_] 才驻留（should_intern_string）",
+    "Py_GIL_DISABLED 构建下 sys.intern() 与全部常量强制永生，禁用于无界高基数用户输入"
+  ],
+  "note": "来源：CPython 3.15.3 InternalDocs/string_interning.md、Objects/unicodeobject.c 与 Objects/codeobject.c。"
+}

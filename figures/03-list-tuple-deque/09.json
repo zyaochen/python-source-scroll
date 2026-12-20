@@ -1,0 +1,30 @@
+{
+  "type": "spacetime",
+  "title": "list.pop(0) 线性搬移与 deque 出队时序对照",
+  "subtitle": "在 20 万元素滑动窗口下，单次头部淘汰在 list 与 deque 上触发完全不同的内存行为",
+  "badge": "故障对照",
+  "width": 1160,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "req", "label": "业务请求线程", "role": "4,000 次/秒写入", "tone": "blue", "icon": "server"},
+    {"id": "lst", "label": "list.pop(0)", "role": "memmove 199,999 项", "tone": "red", "icon": "crash"},
+    {"id": "deq", "label": "deque(maxlen)", "role": "NEEDS_TRIM 常数裁剪", "tone": "green", "icon": "bolt"},
+    {"id": "bus", "label": "L3 / DRAM 带宽", "role": "共享内存子系统", "tone": "amber", "icon": "clock"}
+  ],
+  "events": [
+    {"node": "lst", "t": 1.6, "t2": 5.6, "kind": "gc_pause", "label": "整数组左移 1.53 MiB", "pos": "above", "tone": "red"},
+    {"node": "bus", "t": 5.2, "kind": "crash", "label": "持续吞噬 5.96 GiB/s 带宽", "tone": "red"},
+    {"node": "deq", "t": 8.2, "kind": "dot", "label": "leftindex++ 零搬移完成", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "req", "to": "lst", "t1": 0.7, "t2": 1.5, "label": "pop(0) + append(x)", "mono": true, "tone": "red"},
+    {"from": "lst", "to": "bus", "t1": 2.0, "t2": 4.9, "label": "ptr_wise_atomic_memmove(1.53 MiB)", "mono": true, "tone": "red"},
+    {"from": "lst", "to": "req", "t1": 5.7, "t2": 6.3, "label": "占单核 ~298 ms/s（且持 GIL）", "tone": "red", "dashed": true},
+    {"from": "req", "to": "deq", "t1": 7.5, "t2": 8.0, "label": "deque.append(x) 自动 popleft", "mono": true, "tone": "green"},
+    {"from": "deq", "to": "req", "t1": 8.4, "t2": 9.2, "label": "0 B 搬移，O(1) 纳秒返回", "tone": "green"}
+  ],
+  "callouts": [
+    {"node": "bus", "t": 8.0, "text": "排空 32 万项 list.pop(0) 累计搬移 381.47 GiB（NLTK 耗时 14.518 s）；改用 deque.popleft() 回归线性。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "依据：calc/03.py（20 GiB/s 单核带宽模型）、NLTK GHSA-r53h-rw34-8h97 与 CairoSVG GHSA-c3jg-qh8m-j3h2。"
+}

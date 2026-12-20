@@ -1,0 +1,53 @@
+{
+  "type": "matrix_diff",
+  "title": "三种字节码分派后端在分支预测与编译器门槛上的取舍",
+  "subtitle": "CPython 3.15.3 Python/ceval_macros.h 通过条件编译提供三套分派引擎，核心差别在跳转站点与寄存器分配",
+  "badge": "后端对比",
+  "width": 1220,
+  "name_col_title": "分派后端",
+  "name_col_width": 200,
+  "columns": ["C 层实现机制", "间接跳转站点", "寄存器与代码生成", "编译器门槛", "实测相对性能"],
+  "col_weights": [1.25, 1.0, 1.25, 1.15, 1.15],
+  "rows": [
+    {
+      "name": "switch-case",
+      "subtitle": "传统循环兜底",
+      "badge": "通用",
+      "tone": "slate",
+      "cells": [
+        "单个大 switch(opcode) 跳回 dispatch_opcode",
+        "全指令共用 1 个间接跳转点，BTB 预测命中率低",
+        "单函数数千行易发生寄存器溢出（spill）",
+        "所有 PEP 7 兼容 C 编译器（历史 MSVC 默认）",
+        "基准 1.00x（无间接分支扩展时兜底）"
+      ]
+    },
+    {
+      "name": "computed-gotos",
+      "subtitle": "Unix 传统默认",
+      "badge": "默认",
+      "tone": "amber",
+      "cells": [
+        "GCC &&TARGET_op 表 + 每指令末尾 goto *table[op]",
+        "每个 opcode 独立间接跳转点（Clang 18 约 332 个）",
+        "仍属单一巨型函数，且依赖编译器尾复制不退化",
+        "GCC / Clang 支持 Labels as Values（MSVC 不支持）",
+        "相对 switch 提速 15–20%（受 LLVM 19 退化影响）"
+      ]
+    },
+    {
+      "name": "tail-calling",
+      "subtitle": "3.14 可选 / 3.15 Win64",
+      "badge": "新架构",
+      "tone": "blue",
+      "cells": [
+        "每指令拆成独立 C 函数 _TAIL_CALL_op，以 musttail 尾调",
+        "每函数末尾独立尾调用跳转，天然隔离跳转站点",
+        "preserve_none 释放常规保存寄存器，缩小单函数规模",
+        "Clang 19+ / MSVC 18 x64（需开启 PGO 与逃逸分析）",
+        "较 Clang computed-gotos +3–5%；较 MSVC switch +15–20%"
+      ]
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Python/ceval_macros.h、InternalDocs/interpreter.md 与 What's New 3.14/3.15。"
+}

@@ -1,0 +1,74 @@
+{
+  "type": "log_tape",
+  "title": "内联缓存紧贴字节码排布消除重复查表",
+  "subtitle": "CPython 3.15.3 Include/internal/pycore_code.h 中三类热点指令的 16 位码元（2 B）连续排布",
+  "badge": "内存剖面",
+  "width": 1240,
+  "panels": [
+    {
+      "label": "(a) LOAD_ATTR（1 + 9 码元 = 20 B，_PyLoadMethodCache）：同族 13 条特化指令共享等长缓存槽",
+      "replicas": [
+        {
+          "label": "LOAD_ATTR",
+          "role": "20 B 总长",
+          "icon": "bolt",
+          "tone": "blue",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "opcode+arg (2 B)", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "counter (2 B)", "state": "committed"},
+            {"idx": 3, "term": 4, "cmd": "type_ver (4 B)", "state": "committed"},
+            {"idx": 4, "term": 8, "cmd": "keys/off (4 B)", "state": "committed"},
+            {"idx": 5, "term": 12, "cmd": "descr ptr (8 B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "命中 LOAD_ATTR_INSTANCE_VALUE 时直接核对 type_version 与 keys_version，按索引直读 inline values，跳过 dict 哈希"
+    },
+    {
+      "label": "(b) BINARY_OP（12 B）、LOAD_GLOBAL（10 B）与 CALL（8 B）：首槽恒为 16 位 _Py_BackoffCounter",
+      "replicas": [
+        {
+          "label": "BINARY_OP",
+          "role": "12 B 总长",
+          "icon": "server",
+          "tone": "teal",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "opcode+arg (2 B)", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "counter (2 B)", "state": "committed"},
+            {"idx": 3, "term": 4, "cmd": "ext_cache (8 B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "LOAD_GLOBAL",
+          "role": "10 B 总长",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "opcode+arg (2 B)", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "counter (2 B)", "state": "committed"},
+            {"idx": 3, "term": 4, "cmd": "mod_ver (2 B)", "state": "committed"},
+            {"idx": 4, "term": 6, "cmd": "blt_ver (2 B)", "state": "committed"},
+            {"idx": 5, "term": 8, "cmd": "index (2 B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "CALL / CALL_KW",
+          "role": "8 B 总长",
+          "icon": "server",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "opcode+arg (2 B)", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "counter (2 B)", "state": "committed"},
+            {"idx": 3, "term": 4, "cmd": "func_ver (4 B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "编译器在 co_code_adaptive 预留全零 CACHE 槽，执行流跳过对应码元数；同家族全部指令等长以保证原地原子覆写 opcode"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Include/internal/pycore_code.h 与 Include/internal/pycore_opcode_metadata.h（_PyOpcode_Caches[256]）。"
+}

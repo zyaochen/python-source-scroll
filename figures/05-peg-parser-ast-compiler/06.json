@@ -1,0 +1,72 @@
+{
+  "type": "log_tape",
+  "title": "十六字节 pyc 头加 marshal v6 封装代码对象",
+  "subtitle": "CPython 3.15.3 魔数 3666（52 0e 0d 0a）+ PEP 552 标志位 + 双模式校验 + marshal v6 去重载荷",
+  "badge": "字节码格式",
+  "width": 1240,
+  "panels": [
+    {
+      "label": "(a) 时间戳模式（bit_field = 0x00000000）：CPython 默认 .pyc 16 B 头部",
+      "replicas": [
+        {
+          "label": "TIMESTAMP",
+          "role": "16 B 头部",
+          "icon": "clock",
+          "tone": "amber",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "magic 3666 (4 B)", "state": "committed"},
+            {"idx": 2, "term": 4, "cmd": "flags=0 (4 B)", "state": "committed"},
+            {"idx": 3, "term": 8, "cmd": "mtime 秒 (4 B)", "state": "conflict"},
+            {"idx": 4, "term": 12, "cmd": "size (4 B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "3.6 旧头",
+          "role": "12 B 历史",
+          "icon": "server",
+          "tone": "slate",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "magic (4 B)", "state": "committed"},
+            {"idx": 2, "term": 4, "cmd": "mtime 错位 (4 B)", "state": "conflict"},
+            {"idx": 3, "term": 8, "cmd": "size (4 B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "mtime 仅存 32 位整秒丢弃纳秒：同秒同字节覆写会静默加载旧 .pyc；旧工具按 12 B 读 [4:8] 会把 0 当成 1970-01-01"
+    },
+    {
+      "label": "(b) 哈希模式（PEP 552, bit0=1）与 marshal v6（Py_MARSHAL_VERSION = 6）载荷",
+      "replicas": [
+        {
+          "label": "HASH pyc",
+          "role": "16 B 头部",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "magic 3666 (4 B)", "state": "committed"},
+            {"idx": 2, "term": 4, "cmd": "flags 0b11/01 (4 B)", "state": "committed"},
+            {"idx": 3, "term": 8, "cmd": "SipHash-1-3 (8 B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "marshal v6",
+          "role": "代码对象流",
+          "icon": "bolt",
+          "tone": "blue",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 16, "cmd": "CODE 'c'|REF", "state": "committed"},
+            {"idx": 2, "term": 17, "cmd": "z/Z + r 去重", "state": "committed"},
+            {"idx": 3, "term": 18, "cmd": "v5 slice/v6 fdict", "state": "committed"},
+            {"idx": 4, "term": 19, "cmd": "深限 2000/1000", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "32 B 标识符重复 50 次经 FLAG_REF + TYPE_REF 去重后由 1,700 B 压至 279 B（-83.6%）；绝不可用于不可信数据"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Include/internal/pycore_magic_number.h (3666)、Lib/importlib/_bootstrap_external.py 与 Python/marshal.c；算例见 calc/05.py。"
+}

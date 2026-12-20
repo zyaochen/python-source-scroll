@@ -1,0 +1,57 @@
+{
+  "type": "matrix_diff",
+  "title": "三起公开事故与百万事件算例的根因与治理对照",
+  "subtitle": "从大整数 CPU DoS、永生驻留泄漏到不可变字节拼接 OOM，每类底层机制都有真实线上代价",
+  "badge": "事故复盘",
+  "width": 1180,
+  "name_col_width": 210,
+  "name_col_title": "案例 / 编号",
+  "columns": ["触发对象与底层根因", "实测影响与量级", "根治方案与版本"],
+  "rows": [
+    {
+      "name": "CVE-2020-10735",
+      "subtitle": "CPython #95778 (2022)",
+      "badge": "int DoS",
+      "tone": "red",
+      "cells": [
+        "二进制大整数与十进制互转 O(n^2) 算法",
+        "恶意超长数字串在 json/http 解析中打满 CPU",
+        "默认 4,300 位上限 + 3.12 _pylong 分治算法"
+      ]
+    },
+    {
+      "name": "CPython 3.12 驻留泄漏",
+      "subtitle": "#110411 / #113190",
+      "badge": "str 永生",
+      "tone": "amber",
+      "cells": [
+        "PEP 683 永生驻留串在非调试构建跳过关闭清理",
+        "LeakSanitizer 报 86,609 B / 1,677 处泄漏，子解释器持续涨内存",
+        "PR #113601 恢复非调试构建清理并回移植 3.12/3.13"
+      ]
+    },
+    {
+      "name": "Starlette CVE-2024-47874",
+      "subtitle": "GHSA-f96h-pmfr-66vw",
+      "badge": "bytes OOM",
+      "tone": "red",
+      "cells": [
+        "无 filename 表单字段无上限缓冲为不可变 bytes",
+        "反复分配与拷贝拖慢进程并触发 swap / OOM 击杀",
+        "Starlette 0.40.0 改可变缓冲并强制字段体积上限"
+      ]
+    },
+    {
+      "name": "百万事件算例（示意）",
+      "subtitle": "第 5.4 节 · calc/02.py",
+      "badge": "省 75.3%",
+      "tone": "green",
+      "cells": [
+        "1 个 emoji 升 UCS-4 + AsUTF8 缓存 + 4 KiB bytes 切片",
+        "常驻由 264.17 涨至 743.87 MiB，切片搬运 125.0 GiB/s",
+        "数值数组化 + 隔离 emoji + memoryview，常驻压至 184.06 MiB"
+      ]
+    }
+  ],
+  "note": "来源：cpython#95778、#110411、#113190、Starlette GHSA-f96h-pmfr-66vw 与 calc/02.py。"
+}

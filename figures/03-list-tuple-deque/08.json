@@ -1,0 +1,62 @@
+{
+  "type": "evolution_chain",
+  "title": "从 Timsort 栈缺陷到 Powersort 演进",
+  "subtitle": "两次形式化验证横跨十一年，推动 CPython 排序从经验启发走向可证明边界",
+  "badge": "排序演进",
+  "width": 1180,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "2002 (2.3)",
+      "title": "Timsort 初版落地",
+      "problem": "旧 samplesort 无法利用现实数据中的自然有序片段",
+      "breakthrough": "自然段探测 + 二分插入 + Galloping + 3 段栈不变式合并",
+      "new_pain": "仅检查栈顶 3 段无法保证整栈维持斐波那契增长",
+      "tone": "slate"
+    },
+    {
+      "era": "2015 (CAV)",
+      "title": "KeY 证明揪出栈越界",
+      "problem": "de Gouw 等人形式化证明 OpenJDK/Android 可崩，CPython 亦违规",
+      "breakthrough": "bpo-23515 扩检栈顶 4 段，修复 Java/Android 与 Python 2.7/3.4/3.5",
+      "new_pain": "补丁虽保不越界，但特定段长分布的合并成本仍偏离最优熵",
+      "tone": "red"
+    },
+    {
+      "era": "2022 (3.11)",
+      "title": "Powersort 替换合并栈",
+      "problem": "需要线性额外开销且理论逼近最优归并树的在线调度策略",
+      "breakthrough": "bpo-34561 引入 Munro-Wild powerloop()，栈深严格 <= log2(n)+1",
+      "new_pain": "随机数据仍沿用旧固定 minrun，32,769 项会产生 993 个失衡段",
+      "tone": "amber"
+    },
+    {
+      "era": "2026 (3.15.1)",
+      "title": "变长 minrun 与 Lean 修复",
+      "problem": "随机归并树失衡；mr_mask=(1<<mr_e)-1 在 32 位 int 移位溢出",
+      "breakthrough": "gh-135551 变长 minrun + ATLAS Lean 揪出 gh-158486 改 (Py_ssize_t)1",
+      "new_pain": "强依赖对象比较契约，异构预检与重入防护仍须严守测试红线",
+      "tone": "blue"
+    }
+  ],
+  "branches": [
+    {
+      "title": "2015 KeY 形式化验证（Java / Python）",
+      "detail": "暴露 3 段局部检查漏洞，触发跨语言紧急补丁并催生学界最优归并研究",
+      "tone": "amber"
+    },
+    {
+      "title": "2026 ATLAS Lean 形式化验证（CPython 3.15）",
+      "detail": "在 2^36 项（512 GiB 指针数组）级超大列表上线前捕获 32 位移位溢出",
+      "tone": "green"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "工程启示",
+      "text": "边界仅靠单测极难覆盖超大数组与极端段长；形式化建模已两次帮 CPython 排序堵住隐蔽缺陷。",
+      "tone": "blue"
+    }
+  ],
+  "note": "来源：CAV 2015（de Gouw 等）、ESA 2018（Munro & Wild）、cpython#67703 / #78742 / #135551 / #158486。"
+}

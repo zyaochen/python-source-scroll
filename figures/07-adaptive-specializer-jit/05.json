@@ -1,0 +1,39 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "布隆过滤器与冷回收守住执行器依赖边界",
+  "subtitle": "Python/optimizer.c 用 256 位布隆数组、词典/类型观察器与 1000 次冷清阈值维护执行器一致性与内存上限",
+  "badge": "依赖失效",
+  "width": 1160,
+  "body_height": 470,
+  "nodes": [
+    {"id": "code", "label": "PyCodeObject", "tag": "co_executors (<=256)", "angle": -90, "tone": "blue", "icon": "crown"},
+    {"id": "bloom", "label": "executor_blooms", "tag": "m=256, k=6 连续数组", "angle": -18, "tone": "purple", "icon": "bolt"},
+    {"id": "watch", "label": "Dict / Type Watchers", "tag": "globals<=6 / builtins<=3", "angle": 54, "tone": "amber", "icon": "clock"},
+    {"id": "cold", "label": "Cold Cleanup", "tag": "每 1000 个执行器清冷", "angle": 126, "tone": "green", "icon": "server"},
+    {"id": "del", "label": "Deletion List", "tag": "确认无人执卡后释放", "angle": 198, "tone": "red", "icon": "crash"}
+  ],
+  "groups": [
+    {"label": "活跃执行器与依赖索引", "members": ["code", "bloom"], "tone": "blue"},
+    {"label": "失效触发与安全回收路径", "members": ["watch", "cold", "del"], "tone": "amber"}
+  ],
+  "edges": [
+    {"from": "watch", "to": "bloom", "label": "InvalidateDependency(obj)", "tone": "amber", "curve": -16},
+    {"from": "bloom", "to": "code", "label": "命中 -> _Py_ExecutorDetach()", "tone": "red", "curve": 18},
+    {"from": "cold", "to": "del", "label": "冷标回收 -> 挂入删除链表", "tone": "green", "curve": 14},
+    {"from": "code", "to": "del", "label": "refcnt==0 且不在栈上 -> munmap", "tone": "red", "dashed": true, "curve": -18}
+  ],
+  "side_notes": [
+    {
+      "title": "布隆过滤器误报率",
+      "text": "m=256、k=6（算例 calc/07.py）：5 个依赖时精确误报 0.00018%，10 个依赖 0.0083%，20 个依赖 0.27%。宁可偶发误失效重编，绝不漏失效致错算。",
+      "tone": "purple"
+    },
+    {
+      "title": "延迟安全释放",
+      "text": "失效时先将 ENTER_EXECUTOR 还原为原字节码，执行器挂入 executor_deletion_list_head，待扫描全线程无 current_executor 持有再 munmap。",
+      "tone": "red"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Include/internal/pycore_optimizer.h 与 Python/optimizer.c（_Py_Executors_InvalidateDependency / InvalidateCold）。"
+}

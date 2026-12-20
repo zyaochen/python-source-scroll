@@ -1,0 +1,50 @@
+{
+  "type": "evolution_chain",
+  "title": "LLVM 19 尾复制退化把基线拖慢制造尾调用虚高收益",
+  "subtitle": "2025 年 1–3 月 CPython #128563 基准误算复盘：同一把 Clang 19 尺子把对照组打折了约 10%",
+  "badge": "事故复盘",
+  "width": 1200,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "2025-01",
+      "title": "初版基准报 10–15%",
+      "problem": "CPython #128563 合入 Clang 19 尾调用解释器，用同版 Clang 19 编译基线",
+      "breakthrough": "早期跨平台 pyperformance 跑出 10–15% 几何平均提速，引发社区轰动",
+      "new_pain": "未交叉对照 Clang 18 或 GCC 基线，忽略了编译器版本间的隐性退化",
+      "tone": "amber"
+    },
+    {
+      "era": "2025-03-09",
+      "title": "objdump 拆穿 332 vs 3",
+      "problem": "Nelson Elhage 反汇编 _PyEval_EvalFrameDefault 排查异常基线",
+      "breakthrough": "发现 Clang 18 生成 332 个独立 jmp *，而 Clang 19 仅剩 3 个合并跳转",
+      "new_pain": "LLVM 19 尾复制上限（默认阈值 16）放弃复制 indirectbr，废掉 computed-gotos",
+      "tone": "red"
+    },
+    {
+      "era": "2025-03",
+      "title": "LLVM 修复与官方更正",
+      "problem": "排除基线退化后须重新校准真实工程收益",
+      "breakthrough": "LLVM PR #114990 豁免 computed-gotos；Ken Jin 公开致歉并修订为 3–5%",
+      "new_pain": "提醒业界：微基准对比须固定反汇编检查与跨编译器交叉验证",
+      "tone": "teal"
+    },
+    {
+      "era": "2026-10",
+      "title": "3.15 Win64 兑现红利",
+      "problem": "Windows 平台 MSVC 历史不支持 computed-gotos，长期停在 switch-case",
+      "breakthrough": "MSVC 18 支持 [[msvc::musttail]]，3.15 Win64 官方包实测提速 15–20%",
+      "new_pain": "编译器须做严格逃逸分析，开启 PGO 方能稳定兑现尾调用收益",
+      "tone": "green"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "工程教训",
+      "text": "解释器分派优化对编译器后端极度敏感：看百分比前先看反汇编跳转点数量，并对照双编译器基线。",
+      "tone": "blue"
+    }
+  ],
+  "note": "来源：CPython #128563、Nelson Elhage (2025-03-09)、LLVM PR #114990 与 What's New 3.14 / 3.15 (gh-143068)。"
+}

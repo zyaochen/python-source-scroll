@@ -1,0 +1,73 @@
+{
+  "type": "matrix_diff",
+  "title": "五类哈希容器在布局、可哈希性与并发边界上的取舍",
+  "subtitle": "CPython 3.15.3（LP64 标准构建）下常见映射与集合容器的内存结构、语义与无 GIL 行为对照",
+  "badge": "容器对照",
+  "width": 1180,
+  "name_col_width": 198,
+  "name_col_title": "容器类型",
+  "columns": ["LP64 空表 / 5 项", "可变性与可哈希", "顺序与探查策略", "无 GIL 与工程边界"],
+  "rows": [
+    {
+      "name": "dict",
+      "subtitle": "PyDictObject (48 B)",
+      "badge": "通用主力",
+      "tone": "blue",
+      "cells": [
+        "64 B / 184 B（str）或 224 B（通用）",
+        "可变、不可哈希；支持 | / |= 与键共享",
+        "插入保序；开放寻址 perturb>>=5，负载 <= 66.7%",
+        "读靠 QSBR 无锁快路径，写取对象临界区且禁复用墓碑"
+      ]
+    },
+    {
+      "name": "frozendict",
+      "subtitle": "PEP 814 (56 B)",
+      "badge": "3.15 新增",
+      "tone": "green",
+      "cells": [
+        "72 B / 192 B（str），仅增 8 B ma_hash",
+        "浅不可变、值全可哈希时可作键或 lru_cache 参数",
+        "迭代保序但 == 与 hash 顺序无关；copy()/frozendict(fd) 为 O(1)",
+        "不继承 dict；构造完成才入 GC 追踪（gh-151722），读无锁"
+      ]
+    },
+    {
+      "name": "MappingProxyType",
+      "subtitle": "types 模块只读视图",
+      "badge": "包装视图",
+      "tone": "amber",
+      "cells": [
+        "视图 48 B + 底层 dict（多一层间接解引用）",
+        "只读代理、不可哈希；底层 dict 变更即时透出",
+        "跟随底层映射顺序与探查策略",
+        "不能保证快照不可变，gc.get_referents() 可拿到原 dict"
+      ]
+    },
+    {
+      "name": "set",
+      "subtitle": "PySetObject (200 B)",
+      "badge": "成员判定",
+      "tone": "teal",
+      "cells": [
+        "216 B（内嵌 8 槽）；第 5 项扩至 32 槽 728 B",
+        "可变、不可哈希；支持交并差集合代数运算",
+        "无序；LINEAR_PROBES=9 混合探查，负载 <= 60%，4x/2x 扩容",
+        "pop() 借 finger 游标保摊还 O(1)；写取对象临界区"
+      ]
+    },
+    {
+      "name": "frozenset",
+      "subtitle": "PySetObject (200 B)",
+      "badge": "不可变集合",
+      "tone": "slate",
+      "cells": [
+        "与 set 同构；字面量常量池可编译期静态化",
+        "不可变、可哈希，缓存 so->hash 顺序无关",
+        "无序；纯只读 set_compare_frozenset 无须重查变更",
+        "同受 gh-152235 推迟 GC 追踪修复；适合多核无锁共享白名单"
+      ]
+    }
+  ],
+  "note": "字节口径按 LP64 标准构建含 16 B PyGC_Head（与 sys.getsizeof 对齐）；算例见 calc/04.py。"
+}

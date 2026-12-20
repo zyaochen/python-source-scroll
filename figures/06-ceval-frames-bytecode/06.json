@@ -1,0 +1,26 @@
+{
+  "type": "state_machine",
+  "title": "帧所有权四态机与按需物化接管守住悬空指针边界",
+  "subtitle": "Python/frame.c（_PyFrame_MakeAndSetFrameObject / take_ownership / _PyFrame_ClearExceptCode）",
+  "badge": "所有权状态机",
+  "width": 1160,
+  "row_height": 182,
+  "states": [
+    {"id": "thread", "label": "FRAME_OWNED_BY_THREAD", "sub": "owner=0：驻留 datastack，frame_obj=NULL", "row": 0, "col": 0, "tone": "blue", "icon": "bolt"},
+    {"id": "gen", "label": "FRAME_OWNED_BY_GENERATOR", "sub": "owner=1：内嵌于 PyGenObject/Coro", "row": 0, "col": 1, "tone": "teal", "icon": "server"},
+    {"id": "frameobj", "label": "FRAME_OWNED_BY_FRAME_OBJECT", "sub": "owner=2：逃逸后拷入 _f_frame_data 并挂 GC", "row": 1, "col": 1, "tone": "amber", "icon": "clock"},
+    {"id": "interp", "label": "FRAME_OWNED_BY_INTERPRETER", "sub": "owner=3：_PyEntryFrame 垫片与 base_frame 哨兵", "row": 1, "col": 0, "tone": "slate", "icon": "crown"}
+  ],
+  "transitions": [
+    {"from": "thread", "to": "gen", "label": "RETURN_GENERATOR 拷贝进生成器对象", "tone": "teal", "curve": -24},
+    {"from": "thread", "to": "frameobj", "label": "退出时 refcnt>1 -> take_ownership()", "tone": "amber", "curve": -18},
+    {"from": "gen", "to": "frameobj", "label": "生成器销毁且外部持帧 -> take_ownership()", "tone": "amber", "curve": 24},
+    {"from": "interp", "to": "thread", "label": "进入 eval 循环；采样器以此作栈底锚点", "tone": "slate", "style": "dashed", "curve": 22}
+  ],
+  "guards_title": "防悬空指针核心不变量（Python/frame.c & GH-99729 / GH-106092）",
+  "guards": [
+    "先摘链后清理：tstate->current_frame 须在 _PyEval_FrameClearAndPop 前回退父帧，防终结器看见半死帧",
+    "逃逸必拷贝并脱借：take_ownership() 调用 _PyFrame_Copy + PyStackRef_MakeHeapSafe，并补齐 f->f_back"
+  ],
+  "note": "源码锚点：CPython 3.15.3 pycore_interpframe_structs.h:22-27、Python/frame.c:20-128 与 InternalDocs/frames.md。"
+}

@@ -1,0 +1,29 @@
+{
+  "type": "spacetime",
+  "title": "frozendict 推迟 GC 追踪堵住构造期无锁读竞态",
+  "subtitle": "cpython#151722 复盘：提前 _PyObject_GC_TRACK 让并发线程经 gc.get_objects() 读到半成品并触发 TSan 竞态",
+  "badge": "事故时序",
+  "width": 1140,
+  "lane_height": 98,
+  "nodes": [
+    {"id": "main", "label": "主线程 T0", "role": "frozendict(Evil()) 构造中", "tone": "blue", "icon": "bolt"},
+    {"id": "gc", "label": "GC 追踪链表 / 对象", "role": "半成品 frozendict", "tone": "amber", "icon": "clock"},
+    {"id": "reader", "label": "工作线程 T1", "role": "无锁 len / repr / hash", "tone": "red", "icon": "crash"}
+  ],
+  "events": [
+    {"node": "main", "t": 1.0, "kind": "dot", "label": "旧路径：空表即入 GC 追踪", "tone": "red"},
+    {"node": "main", "t": 4.5, "kind": "commit", "label": "dict_merge 调 Evil.__getitem__ 并 dictresize", "pos": "above", "tone": "blue"},
+    {"node": "reader", "t": 4.8, "kind": "dot", "label": "len 观测 0->499->999（TSan 报竞态）", "tone": "red"},
+    {"node": "main", "t": 7.8, "kind": "dot", "label": "修复后：填满后才 _PyObject_GC_TRACK", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "main", "to": "gc", "t1": 1.1, "t2": 2.0, "label": "旧：dict_new 过早暴露未完成对象", "mono": true, "tone": "red"},
+    {"from": "gc", "to": "reader", "t1": 3.4, "t2": 4.4, "label": "回调经 gc.get_objects() 泄漏引用给 T1", "mono": true, "tone": "red"},
+    {"from": "reader", "to": "gc", "t1": 4.9, "t2": 6.2, "label": "无锁读 ma_used / _PyDict_Next 撞上 dictresize", "mono": true, "tone": "red"},
+    {"from": "main", "to": "gc", "t1": 7.9, "t2": 9.0, "label": "新：frozendict_new_untracked + 末尾 TRACK", "mono": true, "tone": "green"}
+  ],
+  "callouts": [
+    {"node": "gc", "t": 7.2, "text": "修复核心：can_modify_dict() 断言 !_PyObject_GC_IS_TRACKED(mp) 且引用唯一；同源修复同步推至 frozenset（gh-152235）。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "源码锚点：CPython 3.15.3 Objects/dictobject.c:298-306 & 5483-5507，对应 cpython#151722 与 #152235。"
+}

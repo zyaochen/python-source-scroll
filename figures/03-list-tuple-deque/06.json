@@ -1,0 +1,73 @@
+{
+  "type": "matrix_diff",
+  "title": "五类顺序容器在内存、缓存与操作上的四维对照",
+  "subtitle": "以 LP64 CPython 3.15.3 存放 100 万个独立 float64 值为统一口径（算例见 calc/03.py）",
+  "badge": "容器对照",
+  "width": 1220,
+  "name_col_width": 168,
+  "name_col_title": "容器类型",
+  "columns": ["100 万 float 总内存", "两端增删与随机索引", "内存布局与缓存局部性", "典型适用边界"],
+  "rows": [
+    {
+      "name": "list",
+      "subtitle": "动态指针数组",
+      "badge": "默认通用",
+      "tone": "blue",
+      "cells": [
+        "30.95 MiB（append 扩容）\n容器 8.06 + 装箱 22.89",
+        "尾 O(1) 均摊 / 头 O(n)\n随机索引 O(1)",
+        "双块分离 + 指针间接寻址\n8 指针/行，跨页易缓存未命中",
+        "需排序、切片、动态追加与异构对象集合"
+      ]
+    },
+    {
+      "name": "tuple",
+      "subtitle": "不可变单块数组",
+      "badge": "可哈希键",
+      "tone": "teal",
+      "cells": [
+        "30.52 MiB（零冗余槽）\n容器 7.63 + 装箱 22.89",
+        "不可变（无增删）\n随机索引 O(1)",
+        "单块连续含 8 B ob_hash\n全原子元素可从 GC 摘除",
+        "固定记录、dict/set 键、函数多返回值"
+      ]
+    },
+    {
+      "name": "collections.deque",
+      "subtitle": "64 槽双端块链",
+      "badge": "双端队列",
+      "tone": "amber",
+      "cells": [
+        "30.76 MiB（15,626 块）\n容器 7.87 + 装箱 22.89",
+        "头尾均 O(1)（零搬移）\n中段索引 O(n)",
+        "528 B 块链免 realloc 抖动\n块内连续，块间指针跳转",
+        "FIFO 队列、BFS、maxlen 滑动窗口"
+      ]
+    },
+    {
+      "name": "array.array('d')",
+      "subtitle": "标准库紧凑数组",
+      "badge": "省 75.3%",
+      "tone": "green",
+      "cells": [
+        "7.63 MiB（80 B 头）\n零 PyObject 装箱开销",
+        "尾 O(1) 均摊 / 头 O(n)\n索引返回临时装箱 float",
+        "纯 C double 连续排布\n8 个值/缓存行，零 GC 扫描",
+        "无第三方依赖的数值缓冲、Buffer/IPC 零拷贝"
+      ]
+    },
+    {
+      "name": "numpy.ndarray",
+      "subtitle": "向量化张量缓冲",
+      "badge": "SIMD 算力",
+      "tone": "purple",
+      "cells": [
+        "7.63 MiB（112 B 头）\n与 array 同级紧凑密度",
+        "固定形状为主\n支持步幅视图零拷贝切片",
+        "连续标量 + C/SIMD 批算\n避免逐元素 Python 字节码循环",
+        "百万级数值计算、矩阵特征与零拷贝共享"
+      ]
+    }
+  ],
+  "note": "口径：CPython 3.15.3 LP64 标准构建；若启用 Py_GIL_DISABLED，100 万装箱 float 额外增加 15.26 MiB（calc/03.py）。"
+}

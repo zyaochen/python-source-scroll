@@ -1,0 +1,63 @@
+{
+  "type": "log_tape",
+  "title": "list 双块与 tuple 单块对象头字节剖面",
+  "subtitle": "LP64 标准构建（!Py_GIL_DISABLED）下 PyListObject 与 PyTupleObject 的内存布局对比",
+  "badge": "内存剖面",
+  "width": 1240,
+  "panels": [
+    {
+      "label": "(a) PyListObject（双块分离）：56 B 头部 + 独立堆块 ob_item[allocated]（append 至 4 项占 88 B）",
+      "replicas": [
+        {
+          "label": "PyListObject",
+          "role": "56 B 固定头",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "PyGC_Head (16 B)", "state": "committed"},
+            {"idx": 2, "term": 16, "cmd": "refcnt+type (16 B)", "state": "committed"},
+            {"idx": 3, "term": 32, "cmd": "ob_size (8 B)", "state": "committed"},
+            {"idx": 4, "term": 40, "cmd": "ob_item ** (8 B)", "state": "committed"},
+            {"idx": 5, "term": 48, "cmd": "allocated (8 B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "ob_item 堆块",
+          "role": "8 B × allocated",
+          "icon": "bolt",
+          "tone": "amber",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "item[0] * (8 B)", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "item[1] * (8 B)", "state": "committed"},
+            {"idx": 3, "term": 16, "cmd": "item[2] * (8 B)", "state": "committed"},
+            {"idx": 4, "term": 24, "cmd": "item[3] * (8 B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "扩容仅 realloc 独立指针块而不动 PyListObject 地址；代价是每次访问多 1 次指针解引用"
+    },
+    {
+      "label": "(b) PyTupleObject（单块连续）：48 B 头（含 3.14 新增 8 B ob_hash）+ 内联 ob_item[n]（4 项共 80 B）",
+      "replicas": [
+        {
+          "label": "PyTuple(4)",
+          "role": "单块 80 B",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "PyGC_Head (16 B)", "state": "committed"},
+            {"idx": 2, "term": 16, "cmd": "refcnt+type (16 B)", "state": "committed"},
+            {"idx": 3, "term": 32, "cmd": "ob_size = 4 (8 B)", "state": "committed"},
+            {"idx": 4, "term": 40, "cmd": "ob_hash (8 B)", "state": "committed"},
+            {"idx": 5, "term": 48, "cmd": "ob_item[0..3] (32 B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "长度 0 复用静态永生单例 tuple_empty；长度 1–20 归还 freelist（每桶 2,000 个，上限 5.04 MiB）"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Include/cpython/listobject.h、tupleobject.h 与 pycore_freelist_state.h；算例见 calc/03.py。"
+}

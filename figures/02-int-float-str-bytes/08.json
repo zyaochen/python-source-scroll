@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "数值、文本与字节选型先判规模、可变性与编码宽度",
+  "subtitle": "避开 4–6 倍装箱膨胀、UCS-4 整串升级与循环切片二次拷贝",
+  "badge": "选型决策",
+  "width": 1180,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "海量同构 int / float 集合（超 10 万元素）？"},
+    {"id": "o_arr", "kind": "recommend", "label": "array.array / NumPy 连续数组", "detail": "8 B/元素无对象头，较 list[float] 省 75%–83% 内存", "tone": "green"},
+    {"id": "q2", "kind": "question", "label": "处理大块二进制帧切片或可变缓冲交接？"},
+    {"id": "o_mv", "kind": "recommend", "label": "memoryview 切片 + bytearray.take_bytes()", "detail": "读切片 0 B 拷贝，交接避免 bytes(ba) 双倍峰值（用 with 自动 release）", "tone": "blue"},
+    {"id": "q3", "kind": "question", "label": "大文本多段拼接或含低频 4 B emoji 字符？"},
+    {"id": "o_str", "kind": "recommend", "label": "list 收集 + ''.join()，剥离非 BMP 字符", "detail": "规避 += 退化 O(n^2) 与单字符拖累整串 4 倍膨胀", "tone": "teal"},
+    {"id": "warn1", "kind": "antipattern", "label": "反模式：循环 buf = buf[n:] 或无界 bytes +=", "detail": "10 MiB 帧 4 KiB 切片搬运 12.50 GiB；诱发 OOM（CVE-2024-47874）", "tone": "red"},
+    {"id": "warn2", "kind": "antipattern", "label": "反模式：对用户输入调 sys.intern() 或超长十进制 int()", "detail": "无 GIL 下永生泄漏；超 4,300 位触发 ValueError（CVE-2020-10735）", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_arr", "label": "是", "tone": "green"},
+    {"from": "q1", "to": "q2", "label": "否", "tone": "blue"},
+    {"from": "q2", "to": "o_mv", "label": "是", "tone": "blue"},
+    {"from": "q2", "to": "q3", "label": "否（文本处理）", "tone": "teal"},
+    {"from": "q3", "to": "o_str", "label": "是", "tone": "teal"},
+    {"from": "o_mv", "to": "warn1", "label": "误用警示", "tone": "red"},
+    {"from": "o_str", "to": "warn2", "label": "误用警示", "tone": "red"}
+  ],
+  "note": "来源：CPython 3.15.3 源码实证与 calc/02.py 复算模型。"
+}

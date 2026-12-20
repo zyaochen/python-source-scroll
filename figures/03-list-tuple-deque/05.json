@@ -1,0 +1,62 @@
+{
+  "type": "log_tape",
+  "title": "deque 用 64 槽双端块链换取两端常数增删",
+  "subtitle": "Modules/_collectionsmodule.c 的 232 B 头部、528 B 块节点、居中索引与 16 块内嵌空闲池",
+  "badge": "内存剖面",
+  "width": 1240,
+  "panels": [
+    {
+      "label": "(a) dequeobject 头部（232 B）：PyGC_Head(16 B) + 元数据(88 B) + 内嵌 freeblocks[16](128 B)",
+      "replicas": [
+        {
+          "label": "dequeobject",
+          "role": "232 B 固定头",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "GC+VAR_HEAD (40 B)", "state": "committed"},
+            {"idx": 2, "term": 40, "cmd": "L/R block* (16 B)", "state": "committed"},
+            {"idx": 3, "term": 56, "cmd": "L/R index (16 B)", "state": "committed"},
+            {"idx": 4, "term": 72, "cmd": "state/len (24 B)", "state": "committed"},
+            {"idx": 5, "term": 96, "cmd": "free[16]+wr (136 B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "空 deque 含 1 块默认节点（528 B），总计 760 B；最多保留 16 个空闲块（8,448 B）免重复 malloc"
+    },
+    {
+      "label": "(b) deque(range(64)) 实际横跨 2 个 528 B 块（共 1,288 B）：因空态居中 leftindex=32, rightindex=31",
+      "replicas": [
+        {
+          "label": "Block 0 (左)",
+          "role": "528 B (64 槽)",
+          "icon": "bolt",
+          "tone": "amber",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "leftlink NULL", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "data[0..31] 空", "state": "pending"},
+            {"idx": 3, "term": 264, "cmd": "data[32..63] 存0..31", "state": "committed"},
+            {"idx": 4, "term": 520, "cmd": "rightlink -> B1", "state": "committed"}
+          ]
+        },
+        {
+          "label": "Block 1 (右)",
+          "role": "528 B (64 槽)",
+          "icon": "bolt",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "leftlink -> B0", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "data[0..31] 存32..63", "state": "committed"},
+            {"idx": 3, "term": 264, "cmd": "data[32..63] 空", "state": "pending"},
+            {"idx": 4, "term": 520, "cmd": "rightlink NULL", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "append / popleft 永不调用 realloc 或 memmove；但中段索引 d[n//2] 需沿链表跳 n/128 块（O(n)）"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Modules/_collectionsmodule.c（BLOCKLEN=64、CENTER=31、MAXFREEBLOCKS=16）；算例见 calc/03.py。"
+}

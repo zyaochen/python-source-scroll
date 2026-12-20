@@ -1,0 +1,30 @@
+{
+  "type": "spacetime",
+  "title": "热循环经真实路径录制并优化为微操作执行器",
+  "subtitle": "CPython 3.15 以 TRACE_RECORD 替代静态投影，经抽象解释与 3 槽寄存器分配后装入 ENTER_EXECUTOR",
+  "badge": "追踪时序",
+  "width": 1180,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "t1", "label": "Tier 1 解释器", "role": "JUMP_BACKWARD_JIT", "tone": "amber", "icon": "clock"},
+    {"id": "rec", "label": "Trace Recorder", "role": "TRACE_RECORD", "tone": "blue", "icon": "bolt"},
+    {"id": "opt", "label": "UOp Optimizer", "role": "抽象解释 + 栈缓存", "tone": "purple", "icon": "server"},
+    {"id": "exec", "label": "_PyExecutorObject", "role": "jit_code / 侧退出链", "tone": "green", "icon": "crown"}
+  ],
+  "events": [
+    {"node": "t1", "t": 1.0, "kind": "dot", "label": "回边满 4001 次触发", "tone": "amber"},
+    {"node": "rec", "t": 2.4, "t2": 4.8, "kind": "gc_pause", "label": "录制真实 uop（预算 2500）", "pos": "above", "tone": "blue"},
+    {"node": "opt", "t": 5.4, "t2": 7.4, "kind": "gc_pause", "label": "类型传播 + 3 槽寄存器分配", "pos": "above", "tone": "purple"},
+    {"node": "exec", "t": 8.6, "kind": "dot", "label": "覆写 ENTER_EXECUTOR", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "t1", "to": "rec", "t1": 1.4, "t2": 2.2, "label": "ENTER_TRACING() 切换分派表", "mono": true, "tone": "amber"},
+    {"from": "rec", "to": "opt", "t1": 4.9, "t2": 5.3, "label": "LEAVE_TRACING() 提交 uop_array", "mono": true, "tone": "blue"},
+    {"from": "opt", "to": "exec", "t1": 7.5, "t2": 8.3, "label": "_PyJIT_Compile() 生成机器码", "mono": true, "tone": "purple"},
+    {"from": "exec", "to": "t1", "t1": 9.1, "t2": 9.9, "label": "EXIT_IF 满 4001 次链式追踪（限深 4）", "mono": true, "tone": "red"}
+  ],
+  "callouts": [
+    {"node": "opt", "t": 6.4, "text": "内联帧深上限 16，单 trace 最多 2510 条微操作；去优化 DEOPT_IF 直接回退，不触发新录制。", "side": "bottom", "tone": "purple"}
+  ],
+  "note": "源码锚点：CPython 3.15.3 InternalDocs/jit.md、Python/optimizer.c 与 Include/internal/pycore_optimizer_types.h。"
+}

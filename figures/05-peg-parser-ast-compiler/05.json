@@ -1,0 +1,28 @@
+{
+  "type": "state_machine",
+  "title": "AST 经预处理、CFG 优化与定点汇编生成代码对象",
+  "subtitle": "_PyAST_Compile() 将静态语法树依次压降为伪指令序列、基本块控制流图与 16 位 wordcode",
+  "badge": "编译状态机",
+  "width": 1200,
+  "row_height": 176,
+  "states": [
+    {"id": "ast", "label": "1. AST + __future__", "sub": "_PyFuture_FromAST + ast_preprocess.c (-O/-OO 与 PEP 765)", "row": 0, "col": 0, "tone": "slate", "icon": "server"},
+    {"id": "sym", "label": "2. Symtable + Codegen", "sub": "symtable.c 定作用域; compile.c 发射伪指令序列", "row": 0, "col": 1, "tone": "blue", "icon": "bolt"},
+    {"id": "cfg", "label": "3. CFG 构建与折叠", "sub": "flowgraph.c 常量折叠(128 b/256/4096)与不可达消除", "row": 0, "col": 2, "tone": "purple", "icon": "clock"},
+    {"id": "opt", "label": "4. 掩码与超指令融合", "sub": "64 局部未初始化分析 + LOAD_FAST 融合 + 冷块后置", "row": 1, "col": 2, "tone": "green", "icon": "crown"},
+    {"id": "asm", "label": "5. 定点汇编 -> PyCode", "sub": "assemble.c 迭代 EXTENDED_ARG、生成行号表与异常表", "row": 1, "col": 0, "tone": "amber", "icon": "server"}
+  ],
+  "transitions": [
+    {"from": "ast", "to": "sym", "label": "验证通过后建符号表", "tone": "blue", "curve": -16},
+    {"from": "sym", "to": "cfg", "label": "_PyCfg_FromInstructionSequence", "tone": "purple", "curve": -16},
+    {"from": "cfg", "to": "opt", "label": "optimize_cfg() 收敛", "tone": "green", "curve": 28},
+    {"from": "opt", "to": "asm", "label": "转回优化后伪指令序列", "tone": "amber", "curve": 18},
+    {"from": "asm", "to": "asm", "label": "跳转扩位 -> 重算偏移定点循环", "tone": "red", "style": "dashed", "curve": -54}
+  ],
+  "guards_title": "编译期安全护栏（Python/flowgraph.c & assemble.c）",
+  "guards": [
+    "常量折叠熔断：MAX_INT_SIZE=128 位、MAX_COLLECTION_SIZE=256、MAX_STR_SIZE=4096、MAX_TOTAL_ITEMS=1024，阻断 2**1000000 编译期膨胀",
+    "局部初始化分析：前 64 个局部变量用 uint64_t 跨块追踪，超 64 个退回单块 fast_scan_many_locals 避免 O(n^2) 编译退化"
+  ],
+  "note": "源码锚点：CPython 3.15.3 Python/compile.c、Python/ast_preprocess.c、Python/flowgraph.c 与 Python/assemble.c。"
+}

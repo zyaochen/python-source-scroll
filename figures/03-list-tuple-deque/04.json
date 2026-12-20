@@ -1,0 +1,31 @@
+{
+  "type": "spacetime",
+  "title": "list.sort 预检置空与 Powersort 归并时序",
+  "subtitle": "一次 list.sort(key=...) 在 C 层经历置空隔离、类型特化预检、变长 minrun 扫描与合并栈收口",
+  "badge": "执行时序",
+  "width": 1160,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "caller", "label": "list_sort_impl", "role": "主控与恢复", "tone": "blue", "icon": "server"},
+    {"id": "listobj", "label": "PyListObject", "role": "对外可见视图", "tone": "amber", "icon": "clock"},
+    {"id": "presort", "label": "预检与 Run 扫描", "role": "特化比较 + minrun", "tone": "teal", "icon": "bolt"},
+    {"id": "stack", "label": "Powersort 合并栈", "role": "pending[64] + temp", "tone": "green", "icon": "crown"}
+  ],
+  "events": [
+    {"node": "listobj", "t": 1.2, "t2": 8.4, "kind": "gc_pause", "label": "置空隔离 (allocated=-1)", "pos": "above", "tone": "red"},
+    {"node": "presort", "t": 3.4, "kind": "dot", "label": "选中 unsafe_* 比较器", "tone": "teal"},
+    {"node": "stack", "t": 6.6, "kind": "dot", "label": "powerloop 合并栈顶", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "caller", "to": "listobj", "t1": 0.6, "t2": 1.2, "label": "保存 ob_item 并置空", "tone": "red"},
+    {"from": "caller", "to": "presort", "t1": 1.8, "t2": 2.8, "label": "求值 key[] 与同质扫描", "tone": "blue"},
+    {"from": "presort", "to": "stack", "t1": 4.2, "t2": 5.2, "label": "count_run + minrun_next", "mono": true, "tone": "teal"},
+    {"from": "stack", "to": "stack", "t1": 5.6, "t2": 6.5, "label": "p[n-2].power > power 触发 merge_at", "tone": "green"},
+    {"from": "stack", "to": "caller", "t1": 7.4, "t2": 8.1, "label": "merge_force_collapse 收口", "mono": true, "tone": "green"},
+    {"from": "caller", "to": "listobj", "t1": 8.5, "t2": 9.3, "label": "校验 alloc==-1 并回填 ob_item", "tone": "blue"}
+  ],
+  "callouts": [
+    {"node": "stack", "t": 7.0, "text": "栈内嵌 temparray[256] 免小归并 malloc；随机数据最坏另分配 min(A,B) <= N/2 暂存槽。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "源码锚点：CPython 3.15.3 Objects/listobject.c（MAX_MERGE_PENDING=64、MAX_MINRUN=64、MIN_GALLOP=7）。"
+}

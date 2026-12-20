@@ -1,0 +1,26 @@
+{
+  "type": "state_machine",
+  "title": "tp_version_tag 变更超千次即永久熔断类型缓存",
+  "subtitle": "Objects/typeobject.c 通过版本号守卫 4,096 槽 type_cache 与 PEP 659 内联缓存，高频改类会永久丧失加速",
+  "badge": "缓存状态机",
+  "width": 1140,
+  "row_height": 182,
+  "states": [
+    {"id": "zero", "label": "tag == 0", "sub": "未分配或刚被 PyType_Modified 清零", "row": 0, "col": 0, "tone": "amber", "icon": "clock"},
+    {"id": "valid", "label": "tag > 0（已缓存）", "sub": "命中 4,096 槽 type_cache 与 PEP 659", "row": 0, "col": 1, "tone": "green", "icon": "bolt"},
+    {"id": "exhaust", "label": "versions_used >= 1000", "sub": "永久拒发新版本号，退回 MRO 线性扫描", "row": 1, "col": 1, "tone": "red", "icon": "crash"},
+    {"id": "unused", "label": "versions_used == 30000", "sub": "_Py_ATTR_CACHE_UNUSED（自定义 mro()）", "row": 1, "col": 0, "tone": "slate", "icon": "server"}
+  ],
+  "transitions": [
+    {"from": "zero", "to": "valid", "label": "assign_version_tag()（used < 1000）", "tone": "green", "curve": -26},
+    {"from": "valid", "to": "zero", "label": "type_setattro -> PyType_Modified() 递归清子类", "tone": "amber", "curve": -26},
+    {"from": "zero", "to": "exhaust", "label": "类属性动态改写累计满 1,000 次", "tone": "red", "curve": 20},
+    {"from": "zero", "to": "unused", "label": "覆写元类 mro() 触发 type_mro_modified()", "tone": "slate", "style": "dashed", "curve": 18}
+  ],
+  "guards_title": "运行时不变量（Objects/typeobject.c）",
+  "guards": [
+    "assign_version_tag() 必先确保全部基类已获有效 tag；任一基类耗尽 1,000 次即连带禁用全部子类缓存",
+    "无 GIL 构建下读写 type_cache_entry 经 _PySeqLock 乐观校验，C 扩展必须调 PyType_Modified() 不得直改标志"
+  ],
+  "note": "源码锚点：CPython 3.15.3 Objects/typeobject.c:1251-1463、6454-6542 与 Include/cpython/object.h:251。"
+}

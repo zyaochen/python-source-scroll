@@ -1,0 +1,61 @@
+{
+  "type": "log_tape",
+  "title": "16 位字节码单元与 64 位带标签栈引用的底层排布",
+  "subtitle": "Include/internal/pycore_structs.h 与 pycore_stackref.h：定长 2 B 指令流配合低 2 位标签省去计数与装箱",
+  "badge": "字节排布",
+  "width": 1240,
+  "panels": [
+    {
+      "label": "(a) 定长 2 B _Py_CODEUNIT 指令流：EXTENDED_ARG 最多 3 前缀拼 32 位 oparg，内联 CACHE 槽靠 JUMPBY 跳过",
+      "replicas": [
+        {
+          "label": "EXTENDED_ARG",
+          "role": "32 位参数",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "EXT_ARG 0x01", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "EXT_ARG 0x00", "state": "committed"},
+            {"idx": 3, "term": 4, "cmd": "LOAD_CONST 2", "state": "committed"},
+            {"idx": 4, "term": 6, "cmd": "oparg=65538", "state": "normal"}
+          ]
+        },
+        {
+          "label": "INLINE CACHE",
+          "role": "co_code_adaptive",
+          "icon": "bolt",
+          "tone": "blue",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "LOAD_GLOBAL", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "counter (2B)", "state": "normal"},
+            {"idx": 3, "term": 4, "cmd": "keys_ver (2B)", "state": "normal"},
+            {"idx": 4, "term": 6, "cmd": "ver+idx (4B)", "state": "normal"}
+          ]
+        }
+      ],
+      "callout": "CPython 3.15.3 Include/opcode_ids.h 共定义 245 个 ID：121 基础 + 90 特化 + 23 插桩/Tier2 + 11 伪指令"
+    },
+    {
+      "label": "(b) 64 位 _PyStackRef 低 2 位标签（Py_TAG_BITS = 3, Py_TAGGED_SHIFT = 2）：零堆分配承载借用与 62 位小整数",
+      "replicas": [
+        {
+          "label": "_PyStackRef",
+          "role": "8 B 栈槽四态",
+          "icon": "bolt",
+          "tone": "green",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "00: 强引用 ptr", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "01: 借用/永生", "state": "committed"},
+            {"idx": 3, "term": 2, "cmd": "10: ERROR 哨兵", "state": "conflict"},
+            {"idx": 4, "term": 3, "cmd": "11: 62 位整数", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "LOAD_FAST_BORROW 置 tag=01 跳过 INCREF/DECREF；1,000 万轮双局部循环省 4,000 万次计数写与 1,000 万次分派"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Include/internal/pycore_structs.h、pycore_stackref.h 与 opcode_ids.h；算例见 calc/06.py。"
+}

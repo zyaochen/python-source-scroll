@@ -1,0 +1,60 @@
+{
+  "type": "log_tape",
+  "title": "连续帧栈与按需物化帧对象在 LP64 下的内存剖面",
+  "subtitle": "以 6 局部 + 8 栈槽（共 14 槽）典型函数为例：热路径压入 16 KiB 块仅占 192 B，物化 PyFrameObject 另增 280 B",
+  "badge": "内存剖面",
+  "width": 1240,
+  "panels": [
+    {
+      "label": "(a) 热路径 _PyInterpreterFrame（16 KiB _PyStackChunk 连续压栈，零 malloc、零 GC 追踪）",
+      "replicas": [
+        {
+          "label": "Specials",
+          "role": "80 B (10 槽)",
+          "icon": "bolt",
+          "tone": "blue",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "exec+prev (16B)", "state": "committed"},
+            {"idx": 2, "term": 16, "cmd": "fn+glb+blt (24B)", "state": "committed"},
+            {"idx": 3, "term": 40, "cmd": "loc+fobj (16B)", "state": "committed"},
+            {"idx": 4, "term": 56, "cmd": "ip+sp (16B)", "state": "committed"},
+            {"idx": 5, "term": 72, "cmd": "tlbc+flags (8B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "localsplus",
+          "role": "112 B (14 槽)",
+          "icon": "server",
+          "tone": "green",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 80, "cmd": "Locals (48B)", "state": "committed"},
+            {"idx": 2, "term": 128, "cmd": "Stack (64B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "单帧合计 192 B（24 槽）；1 个 16 KiB _PyStackChunk（有效 2,044 槽）连续容纳 85 帧，深度 1,000 仅 187.50 KiB"
+    },
+    {
+      "label": "(b) 冷路径按需物化 PyFrameObject（sys._getframe / 异常回溯触发 _PyFrame_New_NoTrack，堆分配并挂 GC）",
+      "replicas": [
+        {
+          "label": "PyFrameObject",
+          "role": "280 B / FT 296 B",
+          "icon": "clock",
+          "tone": "amber",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "GC_Head (16B)", "state": "committed"},
+            {"idx": 2, "term": 16, "cmd": "Obj+f_back (72B)", "state": "committed"},
+            {"idx": 3, "term": 88, "cmd": "Specials (80B)", "state": "normal"},
+            {"idx": 4, "term": 168, "cmd": "locals+stk (112B)", "state": "normal"}
+          ]
+        }
+      ],
+      "callout": "标准构建物化后共占 192 + 280 = 472 B（+145.8%），仅在帧逃逸出栈时经 take_ownership() 拷贝进 _f_frame_data"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 pycore_interpframe_structs.h、pycore_frame.h、Objects/frameobject.c 与 calc/06.py。"
+}

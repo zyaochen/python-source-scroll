@@ -1,0 +1,40 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "type 与 object 自举闭环并由 MRO 贯通属性查找",
+  "subtitle": "ob_type 决定实例化归属，tp_bases/tp_mro 决定继承查找链；type 是所有类型的类型，object 是一切类的根基类",
+  "badge": "类型拓扑",
+  "width": 1140,
+  "body_height": 470,
+  "nodes": [
+    {"id": "type", "label": "type", "tag": "PyType_Type (静态)", "angle": -90, "tone": "blue", "icon": "crown"},
+    {"id": "object", "label": "object", "tag": "PyBaseObject_Type", "angle": -18, "tone": "green", "icon": "server"},
+    {"id": "base", "label": "class Base", "tag": "PyHeapTypeObject", "angle": 54, "tone": "purple", "icon": "server"},
+    {"id": "sub", "label": "class Sub(Base)", "tag": "ht_cached_keys", "angle": 126, "tone": "purple", "icon": "server"},
+    {"id": "inst", "label": "obj = Sub()", "tag": "inline values", "angle": 198, "tone": "amber", "icon": "bolt"}
+  ],
+  "groups": [
+    {"label": "静态内建自举根（永生）", "members": ["type", "object"], "tone": "blue"},
+    {"label": "堆类型与实例层", "members": ["base", "sub", "inst"], "tone": "purple"}
+  ],
+  "edges": [
+    {"from": "object", "to": "type", "label": "ob_type -> type", "tone": "blue", "curve": -18},
+    {"from": "type", "to": "object", "label": "tp_base -> object", "tone": "green", "curve": -18},
+    {"from": "sub", "to": "base", "label": "MRO: Sub->Base->object", "tone": "purple", "curve": 16},
+    {"from": "sub", "to": "type", "label": "ob_type -> type", "tone": "blue", "dashed": true, "curve": 20},
+    {"from": "inst", "to": "sub", "label": "ob_type -> Sub", "tone": "amber", "curve": 16}
+  ],
+  "side_notes": [
+    {
+      "title": "自举双闭环",
+      "text": "type->ob_type == &PyType_Type（自指），object->tp_base == NULL（终点），type->tp_base == &PyBaseObject_Type，object->ob_type == &PyType_Type。",
+      "tone": "blue"
+    },
+    {
+      "title": "查找分流",
+      "text": "读 obj.x 先沿 Sub.__mro__ 查数据描述符再读实例；读 Sub.x 则先查元类 type.__mro__ 数据描述符再查 Sub.__mro__。",
+      "tone": "purple"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Objects/typeobject.c（PyType_Type、PyBaseObject_Type、mro_implementation_unlocked）。"
+}

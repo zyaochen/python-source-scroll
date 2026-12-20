@@ -1,0 +1,73 @@
+{
+  "type": "matrix_diff",
+  "title": "五类 Python 执行引擎在提速、内存与生态上的取舍",
+  "subtitle": "横向对照主线特化解释器、Copy-and-Patch JIT、PyPy、Meta CinderX 与 Pyston 的架构权衡",
+  "badge": "路线对照",
+  "width": 1220,
+  "name_col_width": 200,
+  "name_col_title": "执行引擎",
+  "columns": ["编译粒度与后端", "典型综合提速", "内存与热身代价", "C API 与无 GIL 兼容"],
+  "rows": [
+    {
+      "name": "CPython Tier 1",
+      "subtitle": "PEP 659 + Tail-Call",
+      "badge": "默认生产",
+      "tone": "green",
+      "cells": [
+        "单条字节码原地特化（90 条指令 + CACHE 槽）",
+        "3.11 提速 10–60%（基准 1.0x，含 3.14 尾调用）",
+        "极低热身（第 2 次触发），无额外可执行页",
+        "100% 原生 C API；3.14+ 已兼容 Free-Threading"
+      ]
+    },
+    {
+      "name": "CPython JIT",
+      "subtitle": "PEP 744 Copy-and-Patch",
+      "badge": "3.13–3.15 实验",
+      "tone": "blue",
+      "cells": [
+        "微操作 trace（uops）+ 构建期 LLVM 21 模板",
+        "3.15 Linux 7–8%、macOS 11–12%（区间 -15%..>100%）",
+        "4001 次回边热身；约 +10–20% 内存（16 KiB 页更高）",
+        "100% C API；不支持无 GIL；3.16 拟移出 main"
+      ]
+    },
+    {
+      "name": "PyPy",
+      "subtitle": "RPython 元追踪 JIT",
+      "badge": "峰值最高",
+      "tone": "purple",
+      "cells": [
+        "跨函数热循环元追踪 + 逃逸分析与拆箱 + 自研后端",
+        "speed.pypy.org 几何平均约 3.3x（数值循环数十倍）",
+        "解释器基线慢、热身长；追踪 GC 内存基数较高",
+        "cpyext 跨界慢、版本滞后；无 PEP 703 支持"
+      ]
+    },
+    {
+      "name": "Meta CinderX",
+      "subtitle": "方法级 HIR/SSA JIT",
+      "badge": "生产扩展",
+      "tone": "teal",
+      "cells": [
+        "整函数 CFG→HIR(SSA)→LIR→汇编 + Shadow Frame",
+        "面向 Instagram Django 与 Static Python 显著提速",
+        "预分叉编译摊薄启动与 CoW 内存；编译器体积较大",
+        "独立扩展支持原版 Python 3.14+（无须维护 fork）"
+      ]
+    },
+    {
+      "name": "Pyston v2 / Lite",
+      "subtitle": "DynASM 模板 JIT",
+      "badge": "低开销方法 JIT",
+      "tone": "amber",
+      "cells": [
+        "无 IR 函数级模板发射（借 LuaJIT DynASM 汇编器）",
+        "较 3.8 Web 宏基准 +20–30%、pyperformance 达 +66%",
+        "极低编译延迟与轻微内存增幅，适合短请求服务",
+        "停留在 3.8–3.10 生态，部分优化已被 3.11+ 吸收"
+      ]
+    }
+  ],
+  "note": "来源：CPython 3.15.3 Doc/whatsnew/3.15.rst、PEP 744/836、speed.pypy.org、Meta Cinder/CinderX 与 Pyston 公开资料（2026 年 12 月核对）。"
+}

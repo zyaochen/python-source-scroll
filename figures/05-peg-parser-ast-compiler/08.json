@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "按部署形态与源码可信度选择编译和缓存路径",
+  "subtitle": "先拦截不可信源码边界，再区分不可变镜像、确定性构建与亚秒级动态代码生成",
+  "badge": "选型决策",
+  "width": 1160,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "输入源码或 .pyc 是否来自不可信外部用户？"},
+    {"id": "r_sandbox", "kind": "recommend", "label": "OS 进程隔离 + 禁用 marshal / 限长度", "detail": "绝不直接 ast.literal_eval / marshal.loads；改用 JSON 或带 rlimit 的独立沙箱进程", "tone": "red"},
+    {"id": "q2", "kind": "question", "label": "源码是否在运行期被亚秒级反复改写或变异？"},
+    {"id": "r_nocache", "kind": "recommend", "label": "python3 -B 或 --invalidation-mode=checked-hash", "detail": "绕开 32 位整秒 mtime 截断，规避同秒等长覆写静默加载旧字节码", "tone": "amber"},
+    {"id": "q3", "kind": "question", "label": "是否需要可复现构建或只读容器极速冷启动？"},
+    {"id": "r_hash", "kind": "recommend", "label": "构建期 compileall --invalidation-mode checked/unchecked-hash", "detail": "只读不可变镜像用 unchecked-hash 省 stat/I/O；需允许线上排查改源码用 checked-hash", "tone": "green"},
+    {"id": "r_ts", "kind": "recommend", "label": "保留默认 TIMESTAMP 模式 + 预编译 .pyc", "detail": "启动加速 10 倍，升级小版本前清理旧 __pycache__ 防魔数错配", "tone": "blue"},
+    {"id": "anti", "kind": "antipattern", "label": "反模式：以为 --check-hash-based-pycs=always 能修时间戳 .pyc", "detail": "该参数只对 bit0=1 的哈希 .pyc 生效，对默认 bit_field=0 的时间戳 .pyc 完全无效", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "r_sandbox", "label": "是（不可信）", "tone": "red"},
+    {"from": "q1", "to": "q2", "label": "否（受控源码）", "tone": "blue"},
+    {"from": "q2", "to": "r_nocache", "label": "是（高频覆写）", "tone": "amber"},
+    {"from": "q2", "to": "q3", "label": "否（发布期固定）", "tone": "blue"},
+    {"from": "q3", "to": "r_hash", "label": "是（不可变/复现）", "tone": "green"},
+    {"from": "q3", "to": "r_ts", "label": "否（常规服务）", "tone": "blue"},
+    {"from": "r_nocache", "to": "anti", "label": "常见误区", "tone": "red"}
+  ],
+  "note": "依据：CPython 3.15.3 Lib/importlib/_bootstrap_external.py、PEP 552、cpython#75953 与 cpython#83340。"
+}

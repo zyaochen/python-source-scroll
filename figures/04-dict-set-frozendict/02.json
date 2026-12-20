@@ -1,0 +1,66 @@
+{
+  "type": "log_tape",
+  "title": "紧凑双数组与 Unicode 专表把每槽压薄至 16 B",
+  "subtitle": "LP64 下 dk_size=8（容纳 5 项）时 PyDictKeysObject 在三种布局下的内存剖面对比（calc/04.py）",
+  "badge": "内存剖面",
+  "width": 1240,
+  "panels": [
+    {
+      "label": "(a) Python 3.5 旧版稀疏单表：8 桶 × 24 B = 192 B（加对象与头共 288 B，3 桶永久空置）",
+      "replicas": [
+        {
+          "label": "Sparse[8]",
+          "role": "24 B/桶",
+          "icon": "server",
+          "tone": "slate",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 0, "term": 0, "cmd": "EMPTY (24 B)", "state": "empty"},
+            {"idx": 1, "term": 1, "cmd": "h|'b'|v (24 B)", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "EMPTY (24 B)", "state": "empty"},
+            {"idx": 3, "term": 3, "cmd": "h|'a'|v (24 B)", "state": "committed"},
+            {"idx": 4, "term": 4, "cmd": "h|'c'|v (24 B)", "state": "committed"},
+            {"idx": 5, "term": 5, "cmd": "EMPTY (24 B)", "state": "empty"}
+          ]
+        }
+      ],
+      "callout": "稀疏单表把 24 B 实体直接摊在哈希桶里：迭代需跳过所有空桶，顺序随哈希散布，5 项占 288 B"
+    },
+    {
+      "label": "(b) CPython 3.15.3 紧凑双数组（DICT_KEYS_UNICODE）：8×1 B 索引 + 5×16 B 实体（总计仅 184 B，省 36.1%）",
+      "replicas": [
+        {
+          "label": "dk_indices",
+          "role": "8 × int8_t",
+          "icon": "bolt",
+          "tone": "blue",
+          "commit_idx": 8,
+          "entries": [
+            {"idx": 0, "term": -1, "cmd": "EMPTY (-1)", "state": "empty"},
+            {"idx": 1, "term": 1, "cmd": "ix=1 -> 'b'", "state": "committed"},
+            {"idx": 2, "term": -2, "cmd": "DUMMY (-2)", "state": "conflict"},
+            {"idx": 3, "term": 0, "cmd": "ix=0 -> 'a'", "state": "committed"},
+            {"idx": 4, "term": 2, "cmd": "ix=2 -> 'c'", "state": "committed"},
+            {"idx": 5, "term": -1, "cmd": "EMPTY (-1)", "state": "empty"}
+          ]
+        },
+        {
+          "label": "dk_entries",
+          "role": "5 × 16 B",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 0, "term": 0, "cmd": "'a'|val (16 B)", "state": "committed"},
+            {"idx": 1, "term": 1, "cmd": "'b'|val (16 B)", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "'c'|val (16 B)", "state": "committed"},
+            {"idx": 3, "term": 3, "cmd": "可用槽 #3", "state": "uncommitted"},
+            {"idx": 4, "term": 4, "cmd": "可用槽 #4", "state": "uncommitted"}
+          ]
+        }
+      ],
+      "callout": "str 哈希已缓存在 PyASCIIObject.hash 中：PyDictUnicodeEntry 砍掉 8 B me_hash，1,000 项较通用表省 29.6%（26,032 B vs 36,952 B）"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Include/internal/pycore_dict.h 与 Objects/dictobject.c（PyDictObject 48 B + PyGC_Head 16 B + Keys 头 32 B）；calc/04.py。"
+}

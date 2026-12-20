@@ -1,0 +1,30 @@
+{
+  "type": "spacetime",
+  "title": "零开销异常表经二分查找与退栈展开接管控制流",
+  "subtitle": "非抛错路径 0 指令开销；抛错后经 Python/bytecodes.c:exception_unwind 与 Python/ceval.h:get_exception_handler 展开",
+  "badge": "异常展开",
+  "width": 1180,
+  "lane_height": 108,
+  "nodes": [
+    {"id": "eval", "label": "字节码执行流", "role": "ERROR_IF 触发", "tone": "blue", "icon": "bolt"},
+    {"id": "table", "label": "co_exceptiontable", "role": "6-bit varint 字节串", "tone": "amber", "icon": "server"},
+    {"id": "stack", "label": "帧求值栈", "role": "frame->stackpointer", "tone": "teal", "icon": "server"},
+    {"id": "parent", "label": "父帧 / Traceback", "role": "PyTraceBack_Here", "tone": "red", "icon": "crash"}
+  ],
+  "messages": [
+    {"from": "eval", "to": "parent", "t1": 8, "t2": 16, "label": "物化帧对象并追加 PyTraceBack_Here(f)", "tone": "red"},
+    {"from": "eval", "to": "table", "t1": 22, "t2": 32, "label": "get_exception_handler(offset = INSTR_OFFSET()-1)", "tone": "amber"},
+    {"from": "table", "to": "eval", "t1": 38, "t2": 48, "label": "返回 (level, handler, lasti) 或 handled=0", "tone": "amber"},
+    {"from": "eval", "to": "stack", "t1": 56, "t2": 66, "label": "退栈至 stackbase + level 并 XCLOSE 临时值", "tone": "teal"},
+    {"from": "eval", "to": "stack", "t1": 70, "t2": 78, "label": "若 lasti=1 压入 TagInt(lasti)，再压入 exc", "tone": "blue"},
+    {"from": "eval", "to": "parent", "t1": 84, "t2": 94, "label": "无匹配(handled=0)则退帧并向父帧冒泡", "tone": "red", "style": "dashed"}
+  ],
+  "events": [
+    {"node": "table", "t": 35, "label": ">40 B 先二分至首字节 MSB=1，再线性扫", "tone": "amber", "pos": "above"},
+    {"node": "eval", "t": 80, "label": "next_instr = bytecode + handler -> DISPATCH", "tone": "green", "kind": "commit", "pos": "below"}
+  ],
+  "callouts": [
+    {"node": "table", "t": 62, "text": "单条表项典型 4–5 B（SXdddddd 编码）；250 B 表仅需 3 次二分即可逼近 <=40 B 线性窗口", "side": "bottom", "tone": "amber"}
+  ],
+  "note": "源码锚点：CPython 3.15.3 Python/bytecodes.c:6475-6560、Python/ceval.h:458-508 与 InternalDocs/exception_handling.md。"
+}

@@ -1,0 +1,29 @@
+{
+  "type": "state_machine",
+  "title": "PEP 659 靠冷却计数与质数退避隔离多态抖动",
+  "subtitle": "Include/internal/pycore_backoff.h 以 13 位计数 + 3 位退避阶控制 90 条特化指令的状态迁移",
+  "badge": "特化状态机",
+  "width": 1160,
+  "row_height": 180,
+  "states": [
+    {"id": "warmup", "label": "通用指令（热身态）", "sub": "value=1, backoff=1（第 2 次触发）", "row": 0, "col": 0, "tone": "amber", "icon": "clock"},
+    {"id": "spec", "label": "特化指令（稳态命中）", "sub": "cooldown=(52, 0)，命中零计数开销", "row": 0, "col": 1, "tone": "green", "icon": "bolt"},
+    {"id": "miss", "label": "守卫失效（冷却递减）", "sub": "跳通用路径，前 52 次保留特化码", "row": 0, "col": 2, "tone": "blue", "icon": "server"},
+    {"id": "backoff", "label": "退避通用态（多态防抖）", "sub": "质数间隔：7→31→127→509→2053→8191", "row": 1, "col": 1, "tone": "red", "icon": "crash"},
+    {"id": "unreach", "label": "不可达态（停用）", "sub": "backoff=7（UNREACHABLE_BACKOFF）", "row": 1, "col": 0, "tone": "slate", "icon": "zzz"}
+  ],
+  "transitions": [
+    {"from": "warmup", "to": "spec", "label": "第 2 次执行成功 -> specialize()", "tone": "green", "curve": -22},
+    {"from": "spec", "to": "miss", "label": "DEOPT_IF 失败 -> 跳通用实现", "tone": "blue", "curve": -22},
+    {"from": "miss", "to": "spec", "label": "第 53 次 miss 重特化成功", "tone": "green", "curve": 28},
+    {"from": "miss", "to": "backoff", "label": "第 53 次 miss 失败 -> unspecialize()", "tone": "red", "curve": 20},
+    {"from": "backoff", "to": "spec", "label": "退避到期重试成功", "tone": "green", "style": "dashed", "curve": -24},
+    {"from": "warmup", "to": "unreach", "label": "enable_counters=0 禁用特化", "tone": "slate", "style": "dashed", "curve": 18}
+  ],
+  "guards_title": "退避不变量（Include/internal/pycore_code.h 与 pycore_backoff.h）",
+  "guards": [
+    "稳态命中完全跳过 counter 读写；偶发 1–52 次异类样本不会立即破坏既有特化指令",
+    "连续 7 次特化失败累计拉长至 10,920 次执行，最终稳定在 8,191 次（梅森质数 2^13-1）以防周期共振"
+  ],
+  "note": "源码锚点：CPython 3.15.3 Python/specialize.c（specialize/unspecialize）与 pycore_backoff.h（value_and_backoff_next）；算例见 calc/07.py。"
+}
