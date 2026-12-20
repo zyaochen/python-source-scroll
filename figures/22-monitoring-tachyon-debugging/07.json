@@ -74,7 +74,7 @@
       "badge": "内存取证",
       "tone": "slate",
       "cells": [
-        "tracemalloc 锁表 + 42–79 MiB/百万活块；Memray 写追踪流",
+        "tracemalloc 锁表 + 42–69 MiB/百万活块；Memray 写追踪流",
         "tracemalloc 盲于 C malloc/mmap；Memray 覆盖原生 + Python",
         "tracemalloc 需内建启动；Memray attach 需 SYS_PTRACE",
         "排查 C 扩展泄漏优先 Memray，tracemalloc 忌在无 GIL 高并发常开"

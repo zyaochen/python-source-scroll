@@ -50,7 +50,7 @@ PEG 与上下文无关文法（CFG）的核心分水岭在于有序选择算子 
 但全量 Packrat 在 C 热路径上代价过高：简单规则查链表缓存往往比直接重算更慢，且会推高内存。核查 CPython 3.15.3 的 `Grammar/python.gram` 与生成的 39,699 行 `Parser/parser.c`，CPython 采用精准的"选择性记忆化"策略[[3]](https://github.com/python/cpython/blob/v3.15.3/Grammar/python.gram)[[6]](https://github.com/python/cpython/blob/v3.15.3/Parser/parser.c)：
 
 - 全文法共 278 条规则，含 69 条仅出错时启用的 `invalid_*` 规则；
-- 其余 209 条常规规则默认关闭缓存，仅对 20 条高回溯枢纽规则显式加注 `(memo)`（包括 `simple_stmt`、`import_stmt`、`block`、`closed_pattern`、`star_pattern`、`type_param`、`expression`、`star_expression`、`disjunction`、`conjunction`、`inversion`、`factor`、`await_primary`、`tstring`、`strings`、`arguments`、`star_target`、`target_with_star_atom`、`del_target`、`invalid_named_expression`）；
+- 其余 209 条常规规则默认关闭缓存，仅对其中 19 条高回溯枢纽规则显式加注 `(memo)`（连同 `invalid_*` 中的 `invalid_named_expression`，全文件共计 20 条：`simple_stmt`、`import_stmt`、`block`、`closed_pattern`、`star_pattern`、`type_param`、`expression`、`star_expression`、`disjunction`、`conjunction`、`inversion`、`factor`、`await_primary`、`tstring`、`strings`、`arguments`、`star_target`、`target_with_star_atom`、`del_target`、`invalid_named_expression`）；
 - 另有 10 条左递归规则（`dotted_name`、`attr`、`bitwise_or`、`bitwise_xor`、`bitwise_and`、`shift_expr`、`sum`、`term`、`primary`、`t_primary`）自动拆成 `*_rule` 包装器与 `*_raw` 产生式，强制利用记忆化驱动种子增长。
 
 对照 CPython 3.15.3 `Parser/parser.c` 中 `sum_rule()` 的真实生成代码[[6]](https://github.com/python/cpython/blob/v3.15.3/Parser/parser.c)：
@@ -125,7 +125,7 @@ PEG 规则返回 `NULL` 只表示"改试下一分支"，天然缺乏语法错误
 
 ```c
 // Parser/parser.c (CPython 3.15.3)
-static const char * const soft_keywords[] = {
+static char *soft_keywords[] = {
     "_",      // PEP 634 (3.10): match/case 通配符
     "case",   // PEP 634 (3.10): case 子句
     "lazy",   // PEP 810 (3.15): lazy import 显式延迟导入

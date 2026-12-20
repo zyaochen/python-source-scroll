@@ -152,7 +152,7 @@ PEP 3119 在 Python 3.0 引入抽象基类[[12]](https://peps.python.org/pep-311
 
 1. **汇总抽象方法并置位 `Py_TPFLAGS_IS_ABSTRACT`**：`compute_abstract_methods()`（`Modules/_abc.c:362-482`）扫描本类及基类的 `__isabstractmethod__` 属性，将未实现方法名写入 `cls.__abstractmethods__ = frozenset(...)`，触发 `type_set_abstractmethods()`（`Objects/typeobject.c:1724`）在持有 `TYPE_LOCK` 与 `types_stop_world()` 期间设置或清除 `Py_TPFLAGS_IS_ABSTRACT`（`1UL << 20`，见 `Include/object.h:540`）并刷新类型缓存[[2]](https://github.com/python/cpython/blob/v3.15.3/Objects/typeobject.c)[[10]](https://github.com/python/cpython/blob/v3.15.3/Include/object.h)。实例化时 `object_new()`（第 7587 行）只需一次按位与测试即阻断抽象类创建；若类装饰器事后动态补齐实现，需显式调用 `abc.update_abstractmethods(cls)` 刷新标志位[[4]](https://github.com/python/cpython/blob/v3.15.3/Lib/abc.py)。
 2. **挂接 64 B `_abc_data` 状态容器**：`_abc_init()` 分配 `_abc._abc_data` 实例挂至 `cls._abc_impl`（LP64 含 16 B `PyGC_Head` 共 64 B：头部 32 B + `_abc_registry`/`_abc_cache`/`_abc_negative_cache` 三个惰性集合指针 24 B + 8 B `_abc_negative_cache_version`）。在 `Py_GIL_DISABLED` 无 GIL 构建下，集合指针读写受 `Py_BEGIN_CRITICAL_SECTION(impl)` 保护，计数器以原子操作读写，模块同时声明 `Py_MOD_GIL_NOT_USED` 与 `Py_MOD_PER_INTERPRETER_GIL_SUPPORTED`（见 [PY-13](./13-gil-free-threading-subinterp.md)）[[3]](https://github.com/python/cpython/blob/v3.15.3/Modules/_abc.c)。
-3. **传播 PEP 634 模式匹配标志**：`collections.abc.Sequence` 与 `Mapping` 经 `__abc_tpflags__` 携带 `Py_TPFLAGS_SEQUENCE`（`1 << 5`）或 `Py_TPFLAGS_MAPPING`（`1 << 6`，见 `Include/object.h:490-492`），`_abc_init()` 与 `_abc_register()` 通过 `_PyType_SetFlagsRecursive()` 将其递归打标至虚拟注册类，支撑 `match`/`case` 的 C 级判定[[3]](https://github.com/python/cpython/blob/v3.15.3/Modules/_abc.c)[[10]](https://github.com/python/cpython/blob/v3.15.3/Include/object.h)。
+3. **传播 PEP 634 模式匹配标志**：`collections.abc.Sequence` 与 `Mapping` 经 `__abc_tpflags__` 携带 `Py_TPFLAGS_SEQUENCE`（`1 << 5`）或 `Py_TPFLAGS_MAPPING`（`1 << 6`，见 `Include/object.h:490-492`），`_abc_init()` 通过 `_PyType_SetFlags()` 给本类打标，`_abc_register()` 则通过 `_PyType_SetFlagsRecursive()` 递归打标至虚拟注册类及其子类，支撑 `match`/`case` 的 C 级判定[[3]](https://github.com/python/cpython/blob/v3.15.3/Modules/_abc.c)[[10]](https://github.com/python/cpython/blob/v3.15.3/Include/object.h)。
 
 需要辨清虚拟子类的语义边界：`MyABC.register(ThirdParty)` 仅向 `_abc_registry` 写入弱引用，既不修改 `ThirdParty.__mro__`，也不赋予混入方法或 `super()` 分派，更不校验 `@abstractmethod` 是否已实现[[4]](https://github.com/python/cpython/blob/v3.15.3/Lib/abc.py)[[19]](https://docs.python.org/3/library/abc.html)：
 
@@ -194,7 +194,7 @@ object_recursive_isinstance(PyThreadState *tstate, PyObject *inst, PyObject *cls
 }
 ```
 
-普通类命中 `PyType_CheckExact(cls)` 后直接在 C 层扫描 `tp_mro`，零分配、零 Python 栈帧。一旦基类挂上 `ABCMeta`（或其派生元类如 `typing._ProtocolMeta`、旧版 Pydantic `ModelMetaclass`），每次非精确匹配都被迫落入慢路径：查找并调用 Python 包装方法 `ABCMeta.__instancecheck__` → 进入 C 函数 `_abc._abc_instancecheck_impl()`（`Modules/_abc.c:622`）→ 取 `_abc_impl` → 在 `_in_weak_set()`（第 190 行）中调用 `PyWeakref_NewRef(obj, NULL)` 探测 `_abc_cache` → 核对全局计数器探测 `_abc_negative_cache` → 未命中时再次回调 Python 层 `__subclasscheck__`[[3]](https://github.com/python/cpython/blob/v3.15.3/Modules/_abc.c)。正因如此，Pandas 在 `ExtensionArray` 与 `ExtensionDtype` 注释中明确拒绝使用 `ABCMeta`，改由方法直接抛出 `AbstractMethodError`。
+普通类命中 `PyType_CheckExact(cls)` 后直接在 C 层扫描 `tp_mro`，零分配、零 Python 栈帧。一旦基类挂上 `ABCMeta`（或其派生元类如 `typing._ProtocolMeta`、旧版 Pydantic `ModelMetaclass`），每次非精确匹配都被迫落入慢路径：查找并调用 Python 包装方法 `ABCMeta.__instancecheck__` → 进入 C 函数 `_abc._abc_instancecheck()`（C 实现 `_abc__abc_instancecheck_impl`，`Modules/_abc.c:622`）→ 取 `_abc_impl` → 在 `_in_weak_set()`（第 190 行）中调用 `PyWeakref_NewRef(obj, NULL)` 探测 `_abc_cache` → 核对全局计数器探测 `_abc_negative_cache` → 未命中时再次回调 Python 层 `__subclasscheck__`[[3]](https://github.com/python/cpython/blob/v3.15.3/Modules/_abc.c)。正因如此，Pandas 在 `ExtensionArray` 与 `ExtensionDtype` 注释中明确拒绝使用 `ABCMeta`，改由方法直接抛出 `AbstractMethodError`。
 
 ### 2.3 `_abc_subclasscheck` 六级状态机与全局 `abc_invalidation_counter`
 
@@ -322,7 +322,7 @@ L1:
 |---|---|---|---|---|
 | 堆类型（`class`） | `Objects/typeobject.c:2188-2408` | `tp_dict["__annotate_func__"]` | `tp_dict["__annotations_cache__"]`（PEP 563 仍用 `"__annotations__"`） | 弹出 `__annotate_func__` / `__annotate__` 并调 `PyType_Modified` |
 | 函数（`def`） | `Include/cpython/funcobject.h:43-44`、`Objects/funcobject.c:559-622` | 槽位 `op->func_annotate`（LP64 168 B，+8 B） | 槽位 `op->func_annotations` | 临界区内原子替换两指针并 `_PyObject_XDecRefDelayed` 释放 |
-| 模块（`module`） | `Objects/moduleobject.c:1636-1788` | `md_dict["__annotate__"]` | `md_dict["__annotations__"]` | 覆盖 `md_dict["__annotations__"]` 并弹出 `md_dict["__annotate__"]` |
+| 模块（`module`） | `Objects/moduleobject.c:1626-1788` | `md_dict["__annotate__"]` | `md_dict["__annotations__"]` | 覆盖 `md_dict["__annotations__"]` 并弹出 `md_dict["__annotate__"]` |
 
 此外，`Objects/funcobject.c:1654` 与 `1923` 为 `classmethod` 和 `staticmethod` 提供了 `__annotate__` 透明代理；而堆类型在定义刚完成时 `cls.__dict__` 仅含 `__annotate_func__`、不含 `__annotations__`，首次访问 `cls.__annotations__` 才会调用 `__annotate__(1)` 并写入 `__annotations_cache__`[[2]](https://github.com/python/cpython/blob/v3.15.3/Objects/typeobject.c)[[8]](https://github.com/python/cpython/blob/v3.15.3/Objects/funcobject.c)。
 
@@ -373,7 +373,7 @@ PEP 649 在三项指标上同时占优：导入期较急切求值快 41.7 倍（
 
 - **时间与组织**：2022 年 5 月 14 日 Pydantic 作者 Samuel Colvin 提报 `python/cpython#92810`[[24]](https://github.com/python/cpython/issues/92810)；2024 年 12 月爆发 `pydantic/pydantic#11100`[[25]](https://github.com/pydantic/pydantic/issues/11100)；2025 年 3 月社区复现 `pydantic/pydantic#11605`[[26]](https://github.com/pydantic/pydantic/issues/11605)；2025 年 9 月维护者 `@Viicos` 合入 PR `#11669`（Pydantic v2.12）收口[[27]](https://github.com/pydantic/pydantic/pull/11669)。
 - **线上与复现现象**：
-  - 2022 年初，Samuel Colvin 用 `memray` 排查 Pydantic 内存泄漏时观测到 `_abc._abc_subclasscheck` 单独占用 2.8 GB 内存；其 5,000 轮最小复现脚本在 `ABCMeta` 下耗时 14 秒，仅将元类换回普通 `type` 后降至 121 ms（快约 115 倍）[[24]](https://github.com/python/cpython/issues/92810)。
+  - 2022 年初，Samuel Colvin 用 `memray` 排查 Pydantic 内存泄漏时观测到 `_abc._abc_subclasscheck` 单独占用 2.8 GB 内存；其 5,000 轮最小复现脚本在 `ABCMeta` 下耗时 14 秒，仅将元类换回普通 `type` 后降至 121 ms（快约 116 倍）[[24]](https://github.com/python/cpython/issues/92810)。
   - 2024 年 12 月，`pydantic#11100` 报告生产服务在约 5,000 次 `create_model()` 动态建类后内存突破 30 GB+ 并崩溃，`memray` 火焰图直指 `lenient_issubclass()` 内的 `issubclass(x, BaseModel)`[[25]](https://github.com/pydantic/pydantic/issues/11100)。
   - 2025 年 3 月，`pydantic#11605` 显示即便 v2.11 增加了属性守卫，交替继承两个 `BaseModel` 子基类的 7,000 个模型做 `isinstance` 仍耗时 45 秒、内存超 4 GB，扩至 10,000 类直接 OOM 击杀[[26]](https://github.com/pydantic/pydantic/issues/11605)。
 - **根因与修复**：`BaseModel` 历史元类继承 `ABCMeta`，交叉否定检查跌入 `Modules/_abc.c` 第 6 步递归扫描 `__subclasses__()`，按 184 B/条写入 $`O(N^2)`$ 弱引用负缓存（`calc/12.py` 对 7,000 类预测 4.20 GiB）[[3]](https://github.com/python/cpython/blob/v3.15.3/Modules/_abc.c)。Pydantic v2.12（PR `#11669`）正式放弃 `BaseModel` 虚拟子类 `register()` 支持、改走直接 MRO 判定，使 7,000 类耗时由 45 秒降至约 1 秒、内存由超 4 GB 降至不足 100 MB[[26]](https://github.com/pydantic/pydantic/issues/11605)[[27]](https://github.com/pydantic/pydantic/pull/11669)。CPython 上游至 2026 年 11 月才面向 3.16 `main` 合入无锁缓存修复关闭 `#92810`[[24]](https://github.com/python/cpython/issues/92810)。

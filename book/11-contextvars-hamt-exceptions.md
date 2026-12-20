@@ -9,7 +9,7 @@
 ## 导读 · 先给结论
 
 - **结论 1（32 路 HAMT 用结构共享换来 $`O(1)`$ 异步快照）**：PEP 567 在 `Python/hamt.c` 实现不可变 32 路哈希数组映射树，以 32 位异或折叠哈希每 5 位切分一层、最大树深 `_Py_HAMT_MAX_TREE_DEPTH = 8`[[1]](https://github.com/python/cpython/blob/v3.15.3/Python/hamt.c)[[2]](https://github.com/python/cpython/blob/v3.15.3/Include/internal/pycore_hamt.h)[[5]](https://peps.python.org/pep-0567/)。`copy_context()` 仅分配一个 64 B `PyContext`（优先取自 255 槽 freelist）并对根节点引用计数加 1；1,000 个活跃 `ContextVar`、10,000 并发 Task 下，纯拷贝仅占 0.61 MiB（相对浅拷 `dict` 的 248.26 MiB 节省 99.75%），每 Task 修改 1 个变量也仅占 7.55 MiB（节省 96.96%）。
-- **结论 2（`ContextVar` 单槽缓存与三大传播边界）**：标准 GIL 构建在 `PyContextVar`（80 B）内嵌 `var_cached` / `var_cached_tsid` / `var_cached_tsver` 单槽缓存，命中同线程同版本号时绕过 HAMT；无 GIL 构建（`Py_GIL_DISABLED`）则在编译期移除该缓存固定查树[[7]](https://github.com/python/cpython/blob/v3.15.3/Python/context.c)[[8]](https://github.com/python/cpython/blob/v3.15.3/Include/internal/pycore_context.h)。跨界断点集中在三处：`ThreadPoolExecutor` 不自动继承上下文（需用 `asyncio.to_thread()` 或 `copy_context().run`）、PEP 568 延期导致异步生成器提前 `break` 时延后至 GC 在异上下文触发 `Token` 重置报 `ValueError`[[6]](https://peps.python.org/pep-0568/)[[25]](https://github.com/open-telemetry/opentelemetry-python/issues/2606)[[26]](https://github.com/python/cpython/issues/118944)，以及 Python 3.14 `sys.flags.thread_inherit_context` 在 GIL 构建默认 `False`、无 GIL 构建默认 `True`[[12]](https://docs.python.org/3/whatsnew/3.14.html)。
+- **结论 2（`ContextVar` 单槽缓存与三大传播边界）**：标准 GIL 构建在 `PyContextVar`（80 B）内嵌 `var_cached` / `var_cached_tsid` / `var_cached_tsver` 单槽缓存，命中同线程同版本号时绕过 HAMT；无 GIL 构建（`Py_GIL_DISABLED`）则在编译期移除该缓存固定查树[[7]](https://github.com/python/cpython/blob/v3.15.3/Python/context.c)[[8]](https://github.com/python/cpython/blob/v3.15.3/Include/internal/pycore_context.h)。跨界断点集中在三处：`ThreadPoolExecutor` 不自动继承上下文（需用 `asyncio.to_thread()` 或 `copy_context().run`）、PEP 568 延期导致异步生成器提前 `break` 时延后至 GC 在异上下文触发 `Token` 重置报 `ValueError`[[6]](https://peps.python.org/pep-0568/)[[25]](https://github.com/open-telemetry/opentelemetry-python/issues/2606)[[26]](https://github.com/python/cpython/issues/118944)，以及 Python 3.14 `sys.flags.thread_inherit_context` 在 GIL 构建默认 `0`（不继承）、无 GIL 构建默认 `1`（继承）[[12]](https://docs.python.org/3/whatsnew/3.14.html)。
 - **结论 3（`__traceback__` 持帧闭环是长驻服务隐性 OOM 源头）**：异常展开栈时 `PyTraceBack_Here()` 物化每层 `PyFrameObject`，通过 `tb_frame` 强引用全部局部变量；异常一旦进入队列、缓存、`Future._exception` 或 `__context__` / `__cause__` 链，单条 2,584 B 元数据即可钉死 2 MiB 乃至 100 MiB 载荷[[13]](https://github.com/python/cpython/blob/v3.15.3/Python/traceback.c)[[18]](https://peps.python.org/pep-3134/)。仅清主异常而遗漏 `__context__` 链，或在老版本提前访问 `f_locals`，仍会持续推高 Worker RSS[[22]](https://docs.python.org/3/library/traceback.html)[[23]](https://github.com/python/cpython/issues/113939)[[27]](https://github.com/celery/celery/issues/8882)。
 - **结论 4（PEP 654 异常组以递归分裂与叶子投影改写捕获协议）**：`BaseExceptionGroup`（112 B）与 `ExceptionGroup`（128 B）以只读元组 `excs` 表达并发失败树，全部子异常均属 `Exception` 时自动收窄为 `ExceptionGroup`[[14]](https://github.com/python/cpython/blob/v3.15.3/Objects/exceptions.c)[[19]](https://peps.python.org/pep-0654/)。`try/except*` 编译为 `CHECK_EG_MATCH` 循环调用 `split()`，收尾经 `PREP_RERAISE_STAR` 按叶子指针 ID 投影还原原始嵌套树，同时禁止 `except* ExceptionGroup`[[15]](https://github.com/python/cpython/blob/v3.15.3/Python/ceval.c)[[16]](https://github.com/python/cpython/blob/v3.15.3/Python/codegen.c)。
 - **结论 5（三类公开事故给出直接防线）**：Datadog `dd-trace-py` 把 `Token` 塞回同 `ContextVar` 字典触发 CPython HAMT 分配期 GC 重入段错误（`cpython#148891`，3.15.3 已补强引用）[[24]](https://github.com/python/cpython/issues/148891)；Celery `#8882` 与 `aiohttp#10535` 暴露追踪链滞留导致的 Worker OOM 与流式连接泄漏[[27]](https://github.com/celery/celery/issues/8882)[[28]](https://github.com/aio-libs/aiohttp/issues/10535)；Starlette `#2893` 与 PR `#3341` 揭示 `except` 块内折叠异常组会造出 `exc.__context__ -> BaseExceptionGroup -> exc` 自引用环[[29]](https://github.com/Kludex/starlette/issues/2893)[[30]](https://github.com/Kludex/starlette/pull/3341)。
@@ -189,7 +189,7 @@ Python 3.14 针对多年生产痛点落地三项升级（均保留在 3.15.3）[
 
 - **`Token` 上下文管理器（`gh-129889`）**：`Token.__enter__` / `__exit__`（`Python/context.c` 第 1315–1349 行）让代码可直接写 `with req_id.set("r-42"):`，告别手工 `try/finally: var.reset(tok)` 漏写风险。
 - **C API 切换观察器（`PyContext_AddWatcher` / `Py_CONTEXT_SWITCHED`）**：每解释器提供最多 `CONTEXT_MAX_WATCHERS = 8` 个 C 回调槽，在 `context_switched()` 时零字节码介入通知剖析器与 APM；回调不可覆盖已有挂起异常，自身报错经 `PyErr_FormatUnraisable` 打印而不中断主流程[[11]](https://docs.python.org/3/c-api/contextvars.html)。
-- **线程继承开关 `sys.flags.thread_inherit_context`**：`Lib/threading.py` 为 `Thread.__init__` 增加 `context` 参数，未传时按该标志决定 `start()` 是否调用 `copy_context()`。Python 3.14/3.15 在无 GIL 构建默认 `True`（保障 `warnings.catch_warnings` 与 `decimal` 线程安全），标准 GIL 构建默认 `False`[[12]](https://docs.python.org/3/whatsnew/3.14.html)；跨构建服务宜显式传 `context=` 参数。
+- **线程继承开关 `sys.flags.thread_inherit_context`**：`Lib/threading.py` 为 `Thread.__init__` 增加 `context` 参数，未传时按该标志决定 `start()` 是否调用 `copy_context()`。Python 3.14/3.15 在无 GIL 构建默认 `1`（启用继承，保障 `warnings.catch_warnings` 与 `decimal` 线程安全），标准 GIL 构建默认 `0`（禁用）[[12]](https://docs.python.org/3/whatsnew/3.14.html)；跨构建服务宜显式传 `context=` 参数。
 
 ### 2.3 三道传播断裂边界：线程池、异步生成器与子任务隔离
 
@@ -292,7 +292,7 @@ typedef struct {
 
 ### 4.3 `CHECK_EG_MATCH`、`PREP_RERAISE_STAR` 字节码与工程选型
 
-在 Python 3.14.7 上对 `try: work() except* TimeoutError as eg: handle(eg)` 执行 `dis.dis()`，所得字节码与 CPython 3.15.3 `Python/codegen.c`（第 2625–2810 行）完全吻合[[16]](https://github.com/python/cpython/blob/v3.15.3/Python/codegen.c)：
+在 Python 3.14.7 上对 `try: work() except* TimeoutError as eg: handle(eg)` 执行 `dis.dis()`，所得字节码与 CPython 3.15.3 `Python/codegen.c`（第 2625–2842 行）完全吻合[[16]](https://github.com/python/cpython/blob/v3.15.3/Python/codegen.c)：
 
 ```text
   L3:   PUSH_EXC_INFO                     # 压入活动异常，栈顶 [orig]
@@ -347,7 +347,7 @@ def __enter__(self):
 ```
 
   因 `PyContextToken.tok_ctx` 强引用 `PyContext`，形成 `PyContext -> PyHamtObject -> dict -> PyContextToken -> PyContext` 引用环。而历史版本 `Python/context.c` 在 `contextvar_set()` / `contextvar_del()` 中仅把借用指针 `ctx->ctx_vars` 直接传入 `_PyHamt_Assoc()` / `_PyHamt_Without()`；当新节点分配触发循环 GC、GC 唤起的终结器或弱引用回调重入 `contextvar_set()` 并释放旧 `PyHamtObject` 后，外层正在遍历旧树的 `_PyHamt_Assoc()` 读写已释放内存触发段错误[[24]](https://github.com/python/cpython/issues/148891)。
-- **修复**：Datadog 侧拆开 `Token` 与值字典自环；CPython PR `#148928` 在 `Python/context.c` 第 871–875 行与第 904–907 行对 `old_vars` 加 `Py_INCREF` / `Py_DECREF` 强引用保护，彻底关闭重入释放窗口[[7]](https://github.com/python/cpython/blob/v3.15.3/Python/context.c)。
+- **修复**：Datadog 侧拆开 `Token` 与值字典自环；CPython PR `#148928` 在 `Python/context.c` 第 871–875 行（`old_vars`）与第 904–907 行（`vars`）加 `Py_INCREF` / `Py_DECREF` 强引用保护，关闭重入释放窗口[[7]](https://github.com/python/cpython/blob/v3.15.3/Python/context.c)。
 
 ### 5.2 【公开事故】Celery 未处理异常与 `aiohttp` 流式断连：`__traceback__` 持帧致 Worker RSS 持续泄漏（2024 年 2 月–2025 年 7 月）
 

@@ -276,7 +276,7 @@ $$
 
 Python 长期拥有 `set`/`frozenset` 成对集合，却缺少原生不可变字典：2012 年 Victor Stinner 提出的 PEP 416 因沙箱定位不足被 Guido van Rossum 否决[[12]](https://peps.python.org/pep-0416/)，转而引入 `types.MappingProxyType`；2019 年 Yury Selivanov 提出基于 32 路 HAMT 的持久化映射 PEP 603（`collections.frozenmap`）[[16]](https://peps.python.org/pep-0603/)，虽支持 $`O(\log_{32} n)`$ 结构共享派生，但查询慢于紧凑哈希表且不保序，长期搁置。随着 Free-Threading 并发共享只读配置、`lru_cache` 字典参数与不可变默认参数诉求走强，Victor Stinner 与 Donghee Na 联合提出的 PEP 814 于 2026 年 2 月获批，经 `cpython#141510` 随 Python 3.15 正式进入 `builtins`[[17]](https://peps.python.org/pep-0814/)[[21]](https://docs.python.org/3/whatsnew/3.15.html)[[30]](https://github.com/python/cpython/issues/141510)。
 
-`MappingProxyType` 无法取代 `frozendict` 的四条硬伤：它只是底层可变 `dict` 的 48 B 代理视图，原持有者仍可原地篡改；本身不可哈希；每次查询多一层解引用；且经 `gc.get_referents(proxy)` 即可直接取得底层可变 `dict`[[17]](https://peps.python.org/pep-0814/)。
+`MappingProxyType` 无法取代 `frozendict` 的四条硬伤：它只是底层可变 `dict` 的 40 B 代理视图，原持有者仍可原地篡改；本身不可哈希；每次查询多一层解引用；且经 `gc.get_referents(proxy)` 即可直接取得底层可变 `dict`[[17]](https://peps.python.org/pep-0814/)。
 
 ### 4.2 `PyFrozenDictObject` 在 CPython 3.15.3 中的精准源码实现
 
@@ -295,7 +295,7 @@ typedef struct {
 1. **直接继承 `object` 而非 `dict`**：禁用了全部原地修改方法并经 `PyFrozenDict_Check()` 拦截 C API 写入口，彻底堵死 `dict.__setitem__(fd, k, v)` 绕过。代价是 `isinstance(fd, dict)` 返回 `False`；只读接口需改用 `isinstance(x, (dict, frozendict))`、`collections.abc.Mapping` 或 Python 3.15 C API 新增的 `PyAnyDict_Check()`[[3]](https://github.com/python/cpython/blob/v3.15.3/Include/cpython/dictobject.h)[[21]](https://docs.python.org/3/whatsnew/3.15.html)。
 2. **零拷贝快路径（$`O(1)`$）**：对精确 `frozendict`，`frozendict(fd)`、`PyFrozenDict_New(fd)`、`fd.copy()` 以及与空映射做并集 `frozendict() | fd`、`fd | {}` 全部直接 `Py_NewRef(self)` 返回，零分配；而从可变 `dict` 构造 `frozendict(d)` 执行 $`O(n)`$ 浅拷贝，高频热点应避免反复冻结大表。
 3. **保序迭代，但顺序无关的比较与哈希**：`frozendict` 复用 `dict_richcompare`（`frozendict(a=1, b=2) == {'b': 2, 'a': 1}`），`frozendict_hash()` 对每对键值调用免临时元组的 `frozendict_pair_hash(key_hash, value)` 后再以 `_shuffle_bits()` 异或累加并混入 `ma_used`，原子缓存于 `self->ma_hash`；并用 `_Py_EnterRecursiveCall()` 防止深嵌套溢出 C 栈。注意它属于浅不可变：若包含 `list` 等不可哈希值，对象可正常读但 `hash(fd)` 抛 `TypeError`。
-4. **标准库原生接纳**：Python 3.15 的 `copy`、`decimal`、`json`、`marshal`、`plistlib`、`pickle`、`pprint`、`xml.etree.ElementTree`，以及 `eval()`/`exec()`、`type()` 与 `str.maketrans()` 均已支持 `frozendict`[[21]](https://docs.python.org/3/whatsnew/3.15.html)；支持 PEP 584 风格的 `|` 与 `|=`[[15]](https://peps.python.org/pep-0584/)，暂不设专用字面量语法。
+4. **标准库原生接纳**：Python 3.15 的 `copy`、`decimal`、`json`、`marshal`、`plistlib`、`pickle`、`pprint`、`xml.etree.ElementTree`，以及 `eval()`/`exec()`、`type()` 与 `str.maketrans()` 均已支持 `frozendict`[[21]](https://docs.python.org/3/whatsnew/3.15.html)；支持 PEP 584 风格的 `|`（未实现原地 `.nb_inplace_or`，`|=` 回退至 `__or__` 构造新对象而非原地修改）[[15]](https://peps.python.org/pep-0584/)[[17]](https://peps.python.org/pep-0814/)，暂不设专用字面量语法。
 5. **无 GIL 免锁读与延迟 GC 追踪**：冻结后读路径、`copy_lock_held_untracked()` 与哈希缓存均无需获取临界区锁；`frozendict_new_untracked()` 推迟至填充完毕才调用 `_PyObject_GC_TRACK()`，并由 `can_modify_dict()` 断言 `!_PyObject_GC_IS_TRACKED(mp)` 且引用唯一。
 
 ### 4.3 五类哈希容器横向对照与工程选型决策树

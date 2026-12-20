@@ -22,5 +22,5 @@
     "任何子任务退出前绝不离开 __aexit__；外部反复 cancel 仍在 while _tasks 循环内兜住并传播",
     "gh-155433 修复：uncancel() > 0 时保留外部 CancelledError，避免 tg.cancel() 吞掉外层 asyncio.timeout()"
   ],
-  "note": "源码锚点：CPython 3.15.3 Lib/asyncio/taskgroups.py:86-239、309-335。"
+  "note": "源码锚点：CPython 3.15.3 Lib/asyncio/taskgroups.py:86-239、309-334。"
 }

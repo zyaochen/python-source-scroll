@@ -468,9 +468,9 @@ class Child(Parent):
 
 [15] Ka-Ping Yee. PEP 3104 – Access to Names in Outer Scopes (2006) [https://peps.python.org/pep-3104/](https://peps.python.org/pep-3104/)
 
-[16] Calvin Spealman, Tim Delaney, Guido van Rossum. PEP 3135 – New Super (2007) [https://peps.python.org/pep-3135/](https://peps.python.org/pep-3135/)
+[16] Calvin Spealman, Tim Delaney, Lie Ryan. PEP 3135 – New Super (2007) [https://peps.python.org/pep-3135/](https://peps.python.org/pep-3135/)
 
-[17] Petr Viktorin, Marcel Plch, Eric Snow. PEP 573 – Module State Access from C Extension Methods (2018) [https://peps.python.org/pep-0573/](https://peps.python.org/pep-0573/)
+[17] Petr Viktorin, Alyssa Coghlan, Eric Snow, Marcel Plch. PEP 573 – Module State Access from C Extension Methods (2016) [https://peps.python.org/pep-0573/](https://peps.python.org/pep-0573/)
 
 [18] Mark Shannon, Jeroen Demeyer. PEP 590 – Vectorcall: a fast calling protocol for CPython (2019) [https://peps.python.org/pep-0590/](https://peps.python.org/pep-0590/)
 

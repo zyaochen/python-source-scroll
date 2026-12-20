@@ -1,0 +1,61 @@
+{
+  "type": "evolution_chain",
+  "title": "CPython 六代跃迁：从单核字节码走到无 GIL 与自省运行时",
+  "width": 1300,
+  "steps": [
+    {
+      "era": "2.5–3.2",
+      "title": "经典模型与新 GIL",
+      "problem": "tick 计数 GIL 导致 I/O 与 CPU 线程互饿；多字节字符浪费内存",
+      "breakthrough": "3.2 时间片 5 ms GIL 落地；pymalloc 三层池与三代循环 GC 成型",
+      "new_pain": "dict 稀疏哈希表占内存且无序；Unicode 固定宽编码浪费空间",
+      "tone": "amber"
+    },
+    {
+      "era": "3.3–3.6",
+      "title": "紧凑对象与协程语法",
+      "problem": "str/dict 内存冗余；生成器拼异步回调难维护",
+      "breakthrough": "PEP 393 紧凑 str；3.6 紧凑保序 dict；async/await 与 asyncio 落地",
+      "new_pain": "LL(1) 解析器难支持复杂语法；解释器仍纯动态分派无特化",
+      "tone": "amber"
+    },
+    {
+      "era": "3.8–3.10",
+      "title": "Vectorcall 与 PEG 解析",
+      "problem": "函数调用频繁打包临时 tuple/dict；LL(1) 卡住模式匹配语法",
+      "breakthrough": "PEP 590 Vectorcall；PEP 617 PEG 解析器；结构化模式匹配落地",
+      "new_pain": "PyFrameObject 堆分配与逐指令分发仍制约热点执行速度",
+      "tone": "blue"
+    },
+    {
+      "era": "3.11",
+      "title": "Faster CPython 拐点",
+      "problem": "栈帧堆分配、异常块压栈与通用字节码拖慢执行与启动",
+      "breakthrough": "连续帧栈、零开销异常表、PEP 659 自适应特化、内联值与冻结模块",
+      "new_pain": "GIL 仍是单进程多核瓶颈；引用计数写脏页在 fork 下放大 RSS",
+      "tone": "blue"
+    },
+    {
+      "era": "3.12–3.14",
+      "title": "拆锁铺路与延迟求值",
+      "problem": "多核并发卡在 GIL；注解求值开销大；Linux 多线程 fork 频死锁",
+      "breakthrough": "PEP 683 永生对象；PEP 703 无 GIL+mimalloc；PEP 649 注解；3.14 默认 forkserver",
+      "new_pain": "无 GIL 生态需要稳定 ABI；3.14 增量 GC 曾因早退在 3.14.5 回退三代",
+      "tone": "blue"
+    },
+    {
+      "era": "3.15 (2026)",
+      "title": "工程收敛与原生诊断",
+      "problem": "大仓冷启动慢；生产缺低侵入剖析器；无 GIL 缺稳定二进制 ABI",
+      "breakthrough": "PEP 810 lazy import；PEP 814 frozendict；PEP 803 abi3t；Tachyon 采样剖析",
+      "new_pain": "实验性 JIT 将在 3.16 从 main 移出；全书以 CPython 3.15.3 为一手基线",
+      "tone": "green"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "text": "CPython 演进始终在「C 扩展生态兼容」与「突破单核解释器天花板」之间权衡：先以 PEP 683 / 684 / 703 / 803 重构底层对象与锁模型，再推进无 GIL 并行与延迟加载。",
+      "tone": "purple"
+    }
+  ]
+}

@@ -11,10 +11,10 @@
 - **结论 1（Python 3.15 虚拟迭代器实现零堆分配遍历）**：传统 `for x in seq:` 每进入循环都需在堆上分配 48 B 的 GC 追踪迭代器（`listiterobject` / `seqiterobject`）[[6]](https://github.com/python/cpython/blob/v3.15.3/Objects/iterobject.c)。CPython 3.15 为 `list`/`tuple`/`str`/`bytes` 新增 `_tp_iteritem` 槽位，`GET_ITER_VIRTUAL` 直接在求值栈压入带标签整数 0 跳过堆分配[[8]](https://github.com/python/cpython/blob/v3.15.3/Python/bytecodes.c)；1,000 万次短列表循环省去 457.76 MiB 瞬态分配（`calc/09.py`）。Python 3.14 新增的 `PyIter_NextItem()` 以三态返回值 1/0/-1 消除了旧 `PyIter_Next()` 的 `NULL` 二义性[[7]](https://github.com/python/cpython/blob/v3.15.3/Objects/abstract.c)[[22]](https://docs.python.org/3/whatsnew/3.14.html)。
 - **结论 2（`PyGenObject` 单块内嵌帧且在标准与无 GIL 构建下等大）**：自 Python 3.11 起，`PyGenObject` 内嵌 `_PyInterpreterFrame`（`gi_iframe`），把双堆分配压为单块，仅访问 `gi_frame` 时才懒物化 `PyFrameObject`[[1]](https://github.com/python/cpython/blob/v3.15.3/Objects/genobject.c)[[3]](https://github.com/python/cpython/blob/v3.15.3/Include/internal/pycore_interpframe_structs.h)[[5]](https://github.com/python/cpython/blob/v3.15.3/InternalDocs/generators.md)。LP64 下标准构建为 152 B `tp_basicsize` + 16 B `PyGC_Head` = 168 + 8 × slots B；无 GIL 构建对象头增 16 B 但省去独立 `PyGC_Head`，且 `int32_t tlbc_index` 填满帧内 4 B 对齐缝隙，总尺寸同样是 168 + 8 × slots B（极简 2 槽 184 B，5 槽生成器表达式 208 B，较 100 万元素列表 7.63 MiB 指针数组低 38,461.8 倍）。
 - **结论 3（`gi_frame_state` 六态机与 `generator_return_kind` 守住无锁并发）**：CPython 3.15 维护 6 个 `PyFrameState` 枚举态，暴露 `gi_state` 属性，并借 `FRAME_SUSPENDED_YIELD_FROM_LOCKED` 与线程私有 `tstate->generator_return_kind` 消除无 GIL 回读竞态[[1]](https://github.com/python/cpython/blob/v3.15.3/Objects/genobject.c)[[4]](https://github.com/python/cpython/blob/v3.15.3/Include/internal/pycore_frame.h)[[23]](https://docs.python.org/3/whatsnew/3.15.html)。任何线程对 `FRAME_EXECUTING` 生成器调用 `next`/`send`/`throw`/`close` 均立抛 `ValueError: generator already executing`，这正是 Gradio 6.10 同步流取消回归的直接根因[[24]](https://github.com/gradio-app/gradio/issues/13133)。
-- **结论 4（`yield from` 零 C 栈递归，PEP 479 与深度 1 快关收口退出）**：`yield from` 编译为 `GET_ITER(GET_ITER_YIELD_FROM)` + `SEND` + `YIELD_VALUE 1` + `CLEANUP_THROW` + `END_SEND` 回路，`SEND_GEN` 内联切帧零 C 栈增量，`throw()`/`close()` 直接窥视栈顶偏移 2 在 C 层透传[[1]](https://github.com/python/cpython/blob/v3.15.3/Objects/genobject.c)[[8]](https://github.com/python/cpython/blob/v3.15.3/Python/bytecodes.c)[[9]](https://github.com/python/cpython/blob/v3.15.3/Python/codegen.c)。PEP 479 借外层 `SETUP_CLEANUP` 与 `stopiteration_error()` 将泄漏的 `StopIteration` 转为 `RuntimeError`[[10]](https://github.com/python/cpython/blob/v3.15.3/Python/intrinsics.c)[[17]](https://peps.python.org/pep-0479/)；Python 3.13 的 `RESUME_OPARG_DEPTH1_MASK` 快路径关闭 10 万个无清理块生成器可省约 7.63 MiB `GeneratorExit` 分配[[21]](https://docs.python.org/3/whatsnew/3.13.html)。
+- **结论 4（`yield from` 零 C 栈递归，PEP 479 与深度 1 快关收口退出）**：`yield from` 编译为 `GET_ITER(GET_ITER_YIELD_FROM)` + `SEND` + `YIELD_VALUE 1` + `CLEANUP_THROW` + `END_SEND` 回路，`SEND_GEN` 内联切帧零 C 栈增量，`throw()`/`close()` 直接窥视栈顶偏移 2 在 C 层透传[[1]](https://github.com/python/cpython/blob/v3.15.3/Objects/genobject.c)[[8]](https://github.com/python/cpython/blob/v3.15.3/Python/bytecodes.c)[[9]](https://github.com/python/cpython/blob/v3.15.3/Python/codegen.c)。PEP 479 借外层 `SETUP_CLEANUP` 与 `stopiteration_error()` 将泄漏的 `StopIteration` 转为 `RuntimeError`[[10]](https://github.com/python/cpython/blob/v3.15.3/Python/intrinsics.c)[[17]](https://peps.python.org/pep-0479/)；Python 3.13 的 `RESUME_OPARG_DEPTH1_MASK` 快路径关闭 10 万个无清理块生成器可省约 8.39 MiB `GeneratorExit` 分配[[21]](https://docs.python.org/3/whatsnew/3.13.html)。
 - **结论 5（`itertools.tee` 57 槽链节对齐缓存行，却制造同步滞留与高滞后放大）**：`LINKCELLS = 57` 让 `teedataobject` 含 GC 头恰好占 512 B（8 条缓存行与 `pymalloc` 上限）[[11]](https://github.com/python/cpython/blob/v3.15.3/Modules/itertoolsmodule.c)。但对象按整链节释放：即便步调完全同步（滞后 0），前 56 项仍被钉住至第 57 槽退休，64 MiB PyTorch CUDA 张量最多滞留 3.50 GiB 显存（`cpython#138765`）[[28]](https://github.com/python/cpython/issues/138765)；滞后 100 万条时仅链节元数据就达 8.57 MiB，反超单 `list` 指针数组（7.63 MiB）。
 
-本篇沿全书四维展开：结构维度拆解 `seqiterobject`、`PyGenObject` 内嵌帧与 `teedataobject` 512 B 链节的 LP64 布局；时序维度追踪虚拟迭代、`gi_frame_state` 六态切换、`SEND_GEN` 委派与 `GeneratorExit` 清理；成本维度量化短循环堆分配、38,461.8 倍内存差、`tee` 滞后曲线与百万日志 ETL 20,932 倍工作集差距；演进维度串联 PEP 234 到 Python 3.15 虚拟迭代、PEP 798 与并发包装，并以三起公开事故和 12 条 Runbook 收口。
+本篇沿全书四维展开：结构维度拆解 `seqiterobject`、`PyGenObject` 内嵌帧与 `teedataobject` 512 B 链节的 LP64 布局；时序维度追踪虚拟迭代、`gi_frame_state` 六态切换、`SEND_GEN` 委派与 `GeneratorExit` 清理；成本维度量化短循环堆分配、38,461.8 倍内存差、`tee` 滞后曲线与百万日志 ETL 20,927 倍工作集差距；演进维度串联 PEP 234 到 Python 3.15 虚拟迭代、PEP 798 与并发包装，并以三起公开事故和 12 条 Runbook 收口。
 
 ![迭代与生成器经六代 PEP 走向零分配与内联帧](assets/09-iterators-generators-yield/fig-01.svg)
 
@@ -262,7 +262,7 @@ Python 3.6 及以前，生成器内部若执行裸 `next(sub)` 且 `sub` 提前�
 
 三条关键工程要点：
 
-- **Python 3.13 深度 1 快关与返回值透传**：若挂起处仅有 PEP 479 自动包裹的第 1 级清理块（`RESUME_OPARG_DEPTH1_MASK = 0x8`）且无 PEP 669 展开监控，`gen_close()` 直接清理帧返回 `None`——关闭 100,000 个此类生成器可省约 7.63 MiB `GeneratorExit` 瞬态分配（`calc/09.py`）；若存在清理块并捕获 `GeneratorExit` 后 `return summary`，Python 3.13+ 会由 `close()` 返回 `summary`（3.12 及以前恒返 `None`）；若捕获后再次 `yield` 则立抛 `RuntimeError: generator ignored GeneratorExit`[[21]](https://docs.python.org/3/whatsnew/3.13.html)。
+- **Python 3.13 深度 1 快关与返回值透传**：若挂起处仅有 PEP 479 自动包裹的第 1 级清理块（`RESUME_OPARG_DEPTH1_MASK = 0x8`）且无 PEP 669 展开监控，`gen_close()` 直接清理帧返回 `None`——关闭 100,000 个此类生成器可省约 8.39 MiB `GeneratorExit` 瞬态分配（`calc/09.py` 按 88 B `PyBaseExceptionObject` 核定）；若存在清理块并捕获 `GeneratorExit` 后 `return summary`，Python 3.13+ 会由 `close()` 返回 `summary`（3.12 及以前恒返 `None`）；若捕获后再次 `yield` 则立抛 `RuntimeError: generator ignored GeneratorExit`[[21]](https://docs.python.org/3/whatsnew/3.13.html)。
 - **依赖 GC 被动 `gen_finalize()` 的失控风险**：未显式 `close()` 时，生成器要等到引用归零或循环 GC 才经 `gen_finalize()` 关闭，不仅令文件/数据库连接长期悬持，清理期异常也只能刷向 `PyErr_FormatUnraisable()` 被主流程忽略。对持有外部句柄的生成器，用 `with contextlib.closing(gen):` 锁死关闭点最稳妥。
 - **框架 teardown 错位与 3.15 `ContextDecorator` 修复**：FastAPI 在 2025 年 9 月通过 PR `fastapi/fastapi#14099` 引入 `AsyncExitStack` 中间件，修正了 `yield` 依赖在 `StreamingResponse` 发送完之前过早关闭数据库会话的缺陷[[30]](https://github.com/fastapi/fastapi/pull/14099)；Python 3.15（`gh-125862`）亦增强 `contextlib.ContextDecorator`（含 `@contextmanager` 装饰器），使其修饰生成器或协程函数时把上下文维持到整个迭代结束或关闭，不再于返回生成器对象瞬间提前退出[[23]](https://docs.python.org/3/whatsnew/3.15.html)。
 
@@ -328,7 +328,7 @@ $$
 | 200,000 | 3,509 | 1.71 MiB | 200,013 | 48.83 MiB | 50.54 MiB |
 | 1,000,000（先跑完一支） | 17,544 | 8.57 MiB | 1,000,008 | 244.14 MiB | 252.71 MiB |
 
-滞后 100 万条时仅链节元数据就占 8.57 MiB，已高于单个 `list` 指针数组（7.63 MiB），还多出 17,544 个 GC 容器扫描开销。大滞后分叉直接物化 `list` 或重读廉价数据源永远更优[[19]](https://docs.python.org/3/library/itertools.html)。
+滞后 100 万条时仅链节元数据就占 8.57 MiB，已高于单个 `list` 指针数组（7.63 MiB），还多出 17,544 个 GC 容器扫描开销。大滞后分叉直接物化 `list` 或重读廉价数据源通常更优[[19]](https://docs.python.org/3/library/itertools.html)。
 
 ### 4.3 面向 CPython 3.15 的工程选型决策树
 
@@ -347,7 +347,7 @@ $$
 
 - **时间与组织**：2026 年 3 月 25 日由 Hugging Face / Gradio 维护者 `hysts` 提交于 `gradio-app/gradio#13133`，次日由 PR `gradio-app/gradio#13134` 修复关闭[[24]](https://github.com/gradio-app/gradio/issues/13133)[[25]](https://github.com/gradio-app/gradio/pull/13134)。
 - **线上现象**：Gradio 6.10 经 PR `#13047` 在 `ChatInterface._stream_fn` 引入 `async with aclosing(generator):`，意图修复 6.9 版取消同步流后生成器在后台空跑的问题。上线后，当同步流式生成器正阻塞于慢计算或网络 I/O（复现样例 `slow_echo` 内每步 `time.sleep(1)`）时，用户点击停止立刻触发未捕获的 `ValueError: generator already executing`[[24]](https://github.com/gradio-app/gradio/issues/13133)。
-- **根因与处置**：`SyncToAsyncIterator` 在后台线程池执行 `next(self.iterator)`；工作线程阻塞期间，即便底层 I/O 释放了 GIL，生成器的 `gi_frame_state` 仍停留在 `FRAME_EXECUTING`[[1]](https://github.com/python/cpython/blob/v3.15.3/Objects/genobject.c)。事件循环取消触发 `aclose()` 直接调用 `self.iterator.close()`，正面撞上 `Objects/genobject.c:483` 的重入守卫报错。PR `#13134` 改为路由至项目已有的 `safe_aclose_iterator()` 退避重试，等工作线程完成当前步退出 `FRAME_EXECUTING` 后再安全关闭[[25]](https://github.com/gradio-app/gradio/pull/13134)。
+- **根因与处置**：`SyncToAsyncIterator` 在后台线程池执行 `next(self.iterator)`；工作线程阻塞期间，即便底层 I/O 释放了 GIL，生成器的 `gi_frame_state` 仍停留在 `FRAME_EXECUTING`[[1]](https://github.com/python/cpython/blob/v3.15.3/Objects/genobject.c)。事件循环取消触发 `aclose()` 直接调用 `self.iterator.close()`，正面撞上 `Objects/genobject.c:483` 的重入守卫报错。PR `#13134` 将原本位于 `safe_aclose_iterator()` 的退避重试逻辑迁入 `SyncToAsyncIterator.aclose()`（并将 `safe_aclose_iterator()` 简化为直接委派），使 `aclosing` 等所有关闭路径都能等工作线程完成当前步退出 `FRAME_EXECUTING` 后再安全关闭[[25]](https://github.com/gradio-app/gradio/pull/13134)。
 
 ### 5.2 【公开事故】Python 3.7 强制 PEP 479 引发的静默终止转崩溃：Pylint/Astroid `#2317` 与 AllenAI `bilm-tf#170`（2018–2019 年）
 
@@ -371,12 +371,12 @@ $$
 
 | 管线方案（`calc/09.py`） | 峰值工作集 | 相对方案 B 倍数 | 核心内存构成 | 512 MiB 容器存活表现 |
 |---|---|---|---|---|
-| 方案 A：四段物化 `list` | 778.20 MiB（显式 `del` 仍需 526.43 MiB） | 20,932x | 阶段 1（495.91 MiB）+ 阶段 2 指针（3.81 MiB）+ 阶段 3（278.47 MiB） | 两种写法均击穿 512 MiB 触发 OOMKilled |
-| 方案 B：四段 Python 生成器 | 38.07 KiB（38,984 B） | 1.0x | 4 个 12 槽 `PyGenObject`（1,056 B）+ 1 个 64 条批元组（37,416 B）+ 1 条在途记录（512 B） | 恒定 O(batch_size)，RSS 贴近运行时基线 |
-| 方案 C：`itertools` C 管线 | 37.25 KiB（38,144 B） | 0.98x | 4 个 C 迭代器（216 B）+ 同上 1 批元组与 1 条在途记录 | 恒定 O(batch_size) 且过滤/分批零 Python 帧切换 |
-| 方案 D：高滞后 `tee` 双路 | 滞后 20 万：99.37 MiB；滞后 100 万：496.85 MiB | 2,673x–13,364x | 3,509–17,544 个 512 B `teedataobject`（1.71–8.57 MiB）+ 钉住记录 | 滞后 100 万叠 30 MiB 基线即越过 512 MiB 上限 |
+| 方案 A：四段物化 `list` | 778.20 MiB（显式 `del` 仍需 526.43 MiB） | 20,927x | 阶段 1（495.91 MiB）+ 阶段 2 指针（3.81 MiB）+ 阶段 3（278.47 MiB） | 两种写法均击穿 512 MiB 触发 OOMKilled |
+| 方案 B：四段 Python 生成器 | 38.08 KiB（38,992 B） | 1.0x | 4 个 12 槽 `PyGenObject`（1,056 B）+ 1 个 64 条批元组（37,424 B）+ 1 条在途记录（512 B） | 恒定 O(batch_size)，RSS 贴近运行时基线 |
+| 方案 C：`itertools` C 管线 | 37.26 KiB（38,152 B） | 0.98x | 4 个 C 迭代器（216 B）+ 同上 1 批元组与 1 条在途记录 | 恒定 O(batch_size) 且过滤/分批零 Python 帧切换 |
+| 方案 D：高滞后 `tee` 双路 | 滞后 20 万：99.37 MiB；滞后 100 万：496.85 MiB | 2,672x–13,361x | 3,509–17,544 个 512 B `teedataobject`（1.71–8.57 MiB）+ 钉住记录 | 滞后 100 万叠 30 MiB 基线即越过 512 MiB 上限 |
 
-20,932 倍的峰值工作集差额源于用 O(batch_size) 在途窗口替代阶段间全量副本；而方案 D 则说明引入 `itertools` 并不自动保底 O(1) 内存——异步调 `tee`（或 `cycle`）会静默退化成比单列表更重的隐性缓存。
+20,927 倍的峰值工作集差额源于用 O(batch_size) 在途窗口替代阶段间全量副本；而方案 D 则说明引入 `itertools` 并不自动保底 O(1) 内存——异步调 `tee`（或 `cycle`）会静默退化成比单列表更重的隐性缓存。
 
 ---
 

@@ -225,7 +225,7 @@ def _run_once(self):
 1. **强引用托管与连边**：`tg.create_task()` 拒绝未进入、已退出或 `_aborting` 状态（先 `coro.close()` 再抛 `RuntimeError`），随后将任务加入 `self._tasks`、经 `future_add_to_awaited_by()` 建立父子依赖边、挂 `_on_task_done` 回调，并在 `finally: del task` 避开 `gh-128552` 异常栈帧引用环。
 2. **失败打断与强制排空**：任一子任务抛非 `CancelledError` 时，`_on_task_done()` 记入 `self._errors`、调 `_abort()` 取消其余子任务、置 `_parent_cancel_requested = True` 并主动 `self._parent_task.cancel()` 打断块内 `await`。`_aexit()` 在 `while self._tasks:` 中反复 `await self._on_completed_fut`，即便父任务被外部多次取消也不提前离场，直至所有子任务完成。
 3. **取消核计与异常合并**：`SystemExit`/`KeyboardInterrupt` 优先原样抛出；`_parent_cancel_requested` 为真时调用 `_parent_task.uncancel()`，归零则不传 `CancelledError`，未归零则按 `gh-155433` 修复保留外部 `pending_cancellation_error`[[29]](https://github.com/python/cpython/issues/155433)；其余非取消错误合并为 `BaseExceptionGroup('unhandled errors in a TaskGroup', self._errors) from None`（全为 `Exception` 时自动成 `ExceptionGroup`，配 `except*` 拆分见 [PY-11](./11-contextvars-hamt-exceptions.md)；唯一错误为块内 `GeneratorExit` 时特例原样重抛）。
-4. **Python 3.15 新增 `TaskGroup.cancel()`（`gh-127214`）**：`Lib/asyncio/taskgroups.py:309-335` 提供幂等主动短路接口，取消所有未完成子任务与父块并令 `async with` 无 `CancelledError` 退出（进入前调用则置 `_cancel_on_enter = True`），告别过去构造假异常子任务的脆弱样板[[21]](https://docs.python.org/3/whatsnew/3.15.html)。
+4. **Python 3.15 新增 `TaskGroup.cancel()`（`gh-127214`）**：`Lib/asyncio/taskgroups.py:309-334` 提供幂等主动短路接口，取消所有未完成子任务与父块并令 `async with` 无 `CancelledError` 退出（进入前调用则置 `_cancel_on_enter = True`），告别过去构造假异常子任务的脆弱样板[[21]](https://docs.python.org/3/whatsnew/3.15.html)。
 
 ### 3.3 `asyncio.timeout()`、`asyncio.shield()` 与 PEP 525 异步生成器关停
 
@@ -275,7 +275,7 @@ $$
 
 三条不可混淆的卸载边界：
 
-1. **放锁同步 I/O 或放锁 C 库 → 独立有界 `ThreadPoolExecutor`**：使用 `loop.run_in_executor(dedicated_pool, fn, *args)` 而非全部塞进默认的 `asyncio.to_thread()`。CPython 默认执行器容量公式为 `min(32, (os.cpu_count() or 1) + 4)`——在 4 vCPU 容器里仅有 8 条线程。若慢查询与关键小操作共用默认池，队列满时只是把阻塞从事件循环转移到了线程池；此外取消等待 `to_thread()` 的协程不会终止底层正在阻塞的 OS 线程，线程资源仍被占到系统调用返回为止。
+1. **放锁同步 I/O 或放锁 C 库 → 独立有界 `ThreadPoolExecutor`**：使用 `loop.run_in_executor(dedicated_pool, fn, *args)` 而非全部塞进默认的 `asyncio.to_thread()`。CPython 3.13+（含 3.15.3）默认执行器容量公式为 `min(32, (os.process_cpu_count() or 1) + 4)`——在 4 vCPU 亲和度容器里仅有 8 条线程。若慢查询与关键小操作共用默认池，队列满时只是把阻塞从事件循环转移到了线程池；此外取消等待 `to_thread()` 的协程不会终止底层正在阻塞的 OS 线程，线程资源仍被占到系统调用返回为止。
 2. **持 GIL 的纯 Python CPU 计算 → `ProcessPoolExecutor` / `InterpreterPoolExecutor` / 独立 Worker**：将纯 Python 分词、Pydantic 巨型对象校验或正则回溯塞进线程池，不仅无法利用多核，还会触发第 13 篇剖析的 5 ms GIL 护航效应，反向拉高事件循环线程重获 GIL 的延迟（详见 [PY-13](./13-gil-free-threading-subinterp.md)）。
 3. **跨语言调度参照**：对照 [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)，Go 运行时依靠 M:N GMP 调度器、可增长 2 KiB 协程栈、基于信号的异步抢占与内置 netpoller，让同步风格代码自动非阻塞并跨多核运行；CPython 的 `asyncio` 则是语言层无栈状态机叠加单线程显式 `await`，换取零侵入 C 栈兼容与极小内存基线，但把"不阻塞"与"选对卸载边界"的纪律留给了工程师。
 
@@ -292,7 +292,7 @@ Python 3.14 依托 PEP 768 确立的跨进程内存读取框架[[15]](https://pe
 1. **二进制静态偏移节（`AsyncioDebug`）**：`Modules/_asynciomodule.c` 用宏 `GENERATE_DEBUG_SECTION(AsyncioDebug, Py_AsyncioModuleDebugOffsets _Py_AsyncioDebug)` 将 `TaskObj`（`task_name`、`task_awaited_by`、`task_is_task`、`task_awaited_by_is_set`、`task_coro`、`task_node`）、`PyInterpreterState`（`asyncio_tasks_head`）与 `_PyThreadStateImpl`（`asyncio_running_loop`、`asyncio_running_task`、`asyncio_tasks_head`）的精确 `offsetof()` 固化进编译产物的独立 ELF/Mach-O 节[[1]](https://github.com/python/cpython/blob/v3.15.3/Modules/_asynciomodule.c)。
 2. **跨进程只读扫描（`RemoteUnwinder`）**：运维人员在目标容器或宿主机执行 `python3.15 -m asyncio ps <PID>` 或 `python3.15 -m asyncio pstree <PID>`，底层 `Modules/_remote_debugging/asyncio.c` 的 `_Py_RemoteDebug_GetAsyncioDebugAddress()` 定位目标进程内存中的 `AsyncioDebug` 节，经 Linux `process_vm_readv` 或 macOS Mach VM 接口只读扫描所有线程的 `asyncio_tasks_head` 链表与解释器残留任务链表，无需暂停目标进程也不依赖目标进程预先安装任何探针[[7]](https://github.com/python/cpython/blob/v3.15.3/Lib/asyncio/tools.py)。
 3. **调用栈重建与死锁环检测**：`Lib/asyncio/tools.py` 沿每个任务的 `task_coro` 与 `cr_await` 链拼出协程栈，沿 `task_awaited_by`（单指针或集合）还原父子依赖树，并用三色 DFS（`_find_cycles()`）自动检测任务互等环——一旦发现 Task A 等 Task B 且 Task B 等 Task A，直接抛出 `CycleFoundException` 并把完整死锁环打印到标准错误[[7]](https://github.com/python/cpython/blob/v3.15.3/Lib/asyncio/tools.py)。
-4. **进程内调用图与 Python 3.15 Tachyon 融合**：若需在应用内部慢请求日志或诊断接口中主动采样，Python 3.14+ 提供 `Lib/asyncio/graph.py` 的 `asyncio.capture_call_graph()` / `asyncio.print_call_graph()`[[19]](https://docs.python.org/3/library/asyncio-graph.html)；Python 3.15 进一步在 Tachyon 采样剖析器中支持 `python3.15 -m profiling.sampling dump --async-aware <PID>`，一键同时转储原生线程与全量异步任务调用栈[[21]](https://docs.python.org/3/whatsnew/3.15.html)（采样器内部机制见 [PY-22](./22-monitoring-tachyon-debugging.md)）。
+4. **进程内调用图与 Python 3.15 Tachyon 融合**：若需在应用内部慢请求日志或诊断接口中主动采样，Python 3.14+ 提供 `Lib/asyncio/graph.py` 的 `asyncio.capture_call_graph()` / `asyncio.print_call_graph()`[[19]](https://docs.python.org/3/library/asyncio-graph.html)；Python 3.15 进一步在 Tachyon 采样剖析器中支持 `python3.15 -m profiling.sampling dump <PID>`（转储原生线程栈）与 `dump --async-aware <PID>`（转储全量异步任务调用栈）[[21]](https://docs.python.org/3/whatsnew/3.15.html)（采样器内部机制见 [PY-22](./22-monitoring-tachyon-debugging.md)）。
 
 ---
 
@@ -319,7 +319,7 @@ Python 3.14 依托 PEP 768 确立的跨进程内存读取框架[[15]](https://pe
 
 以下为按机制构造的示意场景，数字为算例（全部由 `calc/10.py` 复算产出），不对应任何真实公司。
 
-某 4 vCPU 容器的单进程 `asyncio` API 网关，稳态流量 500.0 req/s，每请求含 0.30 ms 异步路由封包与 12.0 ms 下游异步 RPC；发版引入的同步 Schema/JSON 校验仅命中 4.0% 大报文（20.0 次/秒），单次耗时 35.0 ms。按 M/G/1 Pollaczek-Khinchine 公式 $`\mathbb{E}[W] = \frac{\lambda \cdot \mathbb{E}[S^2]}{2(1 - \rho)}`$ 复算四种形态：
+某 4 vCPU 容器的单进程 `asyncio` API 网关，稳态流量 500.0 req/s，每请求含 0.30 ms 异步路由封包与 12.0 ms 下游异步 RPC；发版引入的同步 Schema/JSON 校验仅命中 4.0% 大报文（20.0 次/秒），单次耗时 35.0 ms。基线形态 A 按 M/M/1 指数服务公式（$`\mathbb{E}[W] = \frac{\rho}{1 - \rho}\mathbb{E}[S]`$，若改按定长 M/D/1 则为 0.026 ms）、混合阻塞形态 B 按两点定长 M/G/1 Pollaczek-Khinchine 公式 $`\mathbb{E}[W] = \frac{\lambda \cdot \mathbb{E}[S^2]}{2(1 - \rho)}`$ 复算四种形态：
 
 | 运行形态（`calc/10.py`） | 事件循环占比 $`\rho`$ | 平均服务耗时 $`\mathbb{E}[S]`$ | 均值排队等待 $`\mathbb{E}[W]`$ | 工程表现与隐蔽风险 |
 |---|---|---|---|---|
@@ -338,11 +338,11 @@ Python 3.14 依托 PEP 768 确立的跨进程内存读取框架[[15]](https://pe
 - [ ] **测试与预发强制开启 `PYTHONASYNCIODEBUG=1` 并收紧慢回调阈值**：设置 `PYTHONASYNCIODEBUG=1` 且将 `loop.slow_callback_duration = 0.02`（20 ms，低于默认 100 ms）[[2]](https://github.com/python/cpython/blob/v3.15.3/Lib/asyncio/base_events.py)[[18]](https://docs.python.org/3/library/asyncio-dev.html)；集成测试日志出现 `Executing <Handle...> took` 或 `coroutine '...' was never awaited` 告警超过 0 条即阻断合入。
 - [ ] **部署轻量事件循环滞后（Event Loop Lag）Watchdog 探针**：在主循环运行周期 100 ms 的探针协程，记录实际醒来间隔 `dt - 0.1` 并导出 Prometheus P99 直方图；稳态 P99 滞后超过 20 ms 触发预警，超过 100 ms 或伴随 `/health` 超过 50 ms 立即定位阻塞调用。
 - [ ] **用进程外 `ps`/`pstree` 零侵入定位线上任务挂死与死锁环**：遇服务无报错却停止响应时，在目标实例运行 `python3.15 -m asyncio pstree <PID>` 与 `python3.15 -m asyncio ps <PID>`[[7]](https://github.com/python/cpython/blob/v3.15.3/Lib/asyncio/tools.py)[[20]](https://docs.python.org/3/whatsnew/3.14.html)；若返回 `CycleFoundException` 直接按输出环路解开互等锁，若大批任务停在同一外部 RPC 帧则排查下游超时配置。
-- [ ] **结合 Python 3.15 Tachyon `--async-aware` 联动剖析 CPU 与异步栈**：执行 `python3.15 -m profiling.sampling dump --async-aware <PID>` 获取全量原生线程与协程快照[[21]](https://docs.python.org/3/whatsnew/3.15.html)；若主事件循环线程反复落在同步序列化、正则、`open()` 或未卸载 SDK，优先替换为原生异步驱动或独立执行器。
+- [ ] **结合 Python 3.15 Tachyon `--async-aware` 联动剖析 CPU 与异步栈**：分别执行 `python3.15 -m profiling.sampling dump <PID>` 与 `dump --async-aware <PID>` 获取原生线程与全量异步任务快照[[21]](https://docs.python.org/3/whatsnew/3.15.html)；若主事件循环线程反复落在同步序列化、正则、`open()` 或未卸载 SDK，优先替换为原生异步驱动或独立执行器。
 - [ ] **审计跨线程回调禁用非安全 API**：全库扫描多线程向事件循环回传状态的代码，确认一律通过 `loop.call_soon_threadsafe()` 或 `asyncio.run_coroutine_threadsafe()` 而非裸调 `call_soon()` / `Future.set_result()`[[17]](https://docs.python.org/3/library/asyncio-eventloop.html)；在预发 debug 模式下验证零 `Non-thread-safe operation invoked on an event loop` 报错。
 - [ ] **按业务隔离 `ThreadPoolExecutor` 并监控排队延迟**：不将高延迟阻塞 I/O 与关键路径混跑在默认线程池（4 vCPU 仅 8 线程）；为每类阻塞依赖创建显式上限的独立 `ThreadPoolExecutor`，在 `run_in_executor` 前后埋点记录入队到开始执行的等待耗时，排队 P99 超 50 ms 时扩容或限流。
 - [ ] **区分放锁 I/O 与纯 Python CPU 卸载边界**：拟迁入 `to_thread()` / `run_in_executor()` 的函数先确认底层会释放 GIL（阻塞 I/O 或放锁 C/Rust 库）；对单次耗时超 10 ms 的纯 Python CPU 计算改走 `ProcessPoolExecutor`、PEP 734 `InterpreterPoolExecutor` 或独立计算 Worker，避免触发单 GIL 护航[[26]](https://github.com/vllm-project/vllm/pull/34789)。
-- [ ] **审计所有 `CancelledError` 捕获与 `TaskGroup` 嵌套超时**：全库 `grep` 核查 `except.*CancelledError` 与裸 `except BaseException`，确认业务代码清理后必然重抛而不静默吞没；涉及 `TaskGroup.cancel()` 与外层 `asyncio.timeout()` 嵌套的模块，强制要求运行环境为含 `#155433` 修复的 CPython 3.15.3+ 并配单测覆盖慢 `finally` 场景[[4]](https://github.com/python/cpython/blob/v3.15.3/Lib/asyncio/taskgroups.py)[[29]](https://github.com/python/cpython/issues/155433)。
+- [ ] **审计所有 `CancelledError` 捕获与 `TaskGroup` 嵌套超时**：全库 `grep` 核查 `except.*CancelledError` 与裸 `except BaseException`，确认业务代码清理后必然重抛而不静默吞没；涉及 `TaskGroup.cancel()` 与外层 `asyncio.timeout()` 嵌套的模块，确认运行环境为含 `#155433` 修复的 CPython 3.15.0+（本卷基准 3.15.3）并配单测覆盖慢 `finally` 场景[[4]](https://github.com/python/cpython/blob/v3.15.3/Lib/asyncio/taskgroups.py)[[29]](https://github.com/python/cpython/issues/155433)。
 - [ ] **审慎灰度 `eager_task_factory` 并验证取消回归**：仅在对短命高命中缓存协程有明确基准收益且运行版本含 `#128588` 修复（3.12.9+ / 3.13.2+ / 3.14+ / 3.15+）时开启 `loop.set_task_factory(asyncio.eager_task_factory)`[[28]](https://github.com/python/cpython/issues/128588)；上线前验证同步抛错子任务、`TaskGroup` 与递归创建任务的栈深边界。
 - [ ] **核查 `asyncio.shield()` 强引用与高并发定时器堆指标**：所有 `asyncio.shield(x)` 传参先转为有强引用托管的 `Task` 再传入，避免外层取消后内层变自由飞行任务被 GC 销毁[[23]](https://github.com/python/cpython/issues/91887)；对单循环活跃任务超 50,000 或 `_scheduled` 定时器堆长期超 100,000 的网关，监控进程 RSS 与 `len(asyncio.all_tasks())`，防范慢消费者无限堆叠待处理任务。
 - [ ] **评估 `uvloop` 替换与统一优雅关停流程**：Unix 高 QPS 网络服务在确认无阻塞热点后再压测切换 `uvloop.run()`，验证吞吐收益、信号处理及 `python3.15 -m asyncio pstree` 兼容性[[30]](https://github.com/MagicStack/uvloop)；主入口统一使用 `asyncio.run()` / `asyncio.Runner`，确保关停阶段有序执行任务取消、`shutdown_asyncgens()` 与执行器排空。
@@ -386,7 +386,7 @@ Python 3.14 依托 PEP 768 确立的跨进程内存读取框架[[15]](https://pe
 
 [10] CPython Core Developers. CPython 3.15.3 `Include/internal/pycore_interpframe_structs.h` (2026) [https://github.com/python/cpython/blob/v3.15.3/Include/internal/pycore_interpframe_structs.h](https://github.com/python/cpython/blob/v3.15.3/Include/internal/pycore_interpframe_structs.h)
 
-[11] Guido van Rossum. PEP 3156 – Asynchronous IO Support Rebooted: the "asyncio" Module (2013) [https://peps.python.org/pep-3156/](https://peps.python.org/pep-3156/)
+[11] Guido van Rossum. PEP 3156 – Asynchronous IO Support Rebooted: the "asyncio" Module (2012) [https://peps.python.org/pep-3156/](https://peps.python.org/pep-3156/)
 
 [12] Yury Selivanov. PEP 492 – Coroutines with async and await syntax (2015) [https://peps.python.org/pep-0492/](https://peps.python.org/pep-0492/)
 
@@ -394,7 +394,7 @@ Python 3.14 依托 PEP 768 确立的跨进程内存读取框架[[15]](https://pe
 
 [14] Irit Katriel, Yury Selivanov, Guido van Rossum. PEP 654 – Exception Groups and except* (2021) [https://peps.python.org/pep-0654/](https://peps.python.org/pep-0654/)
 
-[15] Pablo Galindo Salgado, Matt Wozniski, Ivona Stojanovic. PEP 768 – Safe external debugger interface for CPython (2025) [https://peps.python.org/pep-0768/](https://peps.python.org/pep-0768/)
+[15] Pablo Galindo Salgado, Matt Wozniski, Ivona Stojanovic. PEP 768 – Safe external debugger interface for CPython (2024) [https://peps.python.org/pep-0768/](https://peps.python.org/pep-0768/)
 
 [16] Python Documentation. Coroutines and Tasks (`asyncio`) (2026) [https://docs.python.org/3/library/asyncio-task.html](https://docs.python.org/3/library/asyncio-task.html)
 

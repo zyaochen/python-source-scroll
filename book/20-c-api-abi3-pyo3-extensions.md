@@ -97,7 +97,7 @@ PyObject_GetTypeData(PyObject *obj, PyTypeObject *cls)
 
 ![PEP 697 负 basicsize 与 PyObject_GetTypeData 隔开对象头](assets/20-c-api-abi3-pyo3-extensions/fig-03.svg)
 
-这里存在一个极易踩中的子类越界陷阱：`PyObject_GetTypeData(obj, cls)` 的第二个参数需要传入定义该 C 数据的确切类型对象 `cls`（通常经 `PyType_GetModuleByToken` 或 `METH_METHOD` 定义类参数获取）。若类型带有 `Py_TPFLAGS_BASETYPE` 允许 Python 子类化，且代码图省事写成 `PyObject_GetTypeData(obj, Py_TYPE(obj))`，一旦用户写出 `class Sub(Custom): __slots__ = ('a', 'b')`，`cls->tp_base->tp_basicsize` 会变成 `Custom` 的整块大小（56 B），返回指针直接落进 `Sub.a` 的槽位并覆写子类属性[[22]](https://docs.python.org/3/howto/abi3t-migration.html)。
+这里存在一个极易踩中的子类越界陷阱：`PyObject_GetTypeData(obj, cls)` 的第二个参数需要传入定义该 C 数据的确切类型对象 `cls`（通常经 `PyType_GetModuleByToken` 或 `METH_METHOD` 定义类参数获取）。若类型带有 `Py_TPFLAGS_BASETYPE` 允许 Python 子类化，且代码图省事写成 `PyObject_GetTypeData(obj, Py_TYPE(obj))`，一旦用户写出 `class Sub(Custom): __slots__ = ('a', 'b')`，`cls->tp_base->tp_basicsize` 会变成 `Custom` 的整块大小（标准 GIL 构建为 40 B，无 GIL 构建为 56 B），返回指针直接落进 `Sub.a` 的槽位并覆写子类属性[[22]](https://docs.python.org/3/howto/abi3t-migration.html)。
 
 ### 1.4 稳定 ABI 的函数调用成本量化
 
@@ -328,7 +328,7 @@ PEP 3118 擅长表达单一均质连续/步长多维数值数组，却有两块�
 3. **`Cython`（Python 超集转 C）**：借 `typed memoryview` 零开销访问 PEP 3118 缓冲并自动管计数，但产物偏大、编译偏慢，且默认易与第三方 C 结构体偏移深度耦合（见第 5.2 节）。
 4. **`pybind11`（仅头文件 C++11）**：模板元编程映射 C++ 类与异常，但每编译单元重复实例化导致编译慢、二进制膨胀并依赖 LTO，共享全局表锁在早期子解释器与无 GIL 下也曾暴露瓶颈（见 [PY-13](./13-gil-free-threading-subinterp.md)）。
 5. **`nanobind`（现代 C++17 二代方案）**：由 `pybind11` 原作者重写，抽离预编译核心库 `libnanobind`，实现零堆分配分发、细粒度无 GIL 锁与 `nb::ndarray`（对接 NumPy / PyTorch / DLPack）。官方微基准显示，较 `pybind11` 编译提速至多约 4 倍（2.7–4.4 倍）、体积缩小至多约 5 倍（3–5 倍）、运行时边界开销降低至多约 10 倍；较 Cython 体积缩小 3–12 倍、编译提速 1.6–4 倍[[24]](https://nanobind.readthedocs.io/en/latest/benchmark.html)。
-6. **`PyO3`（Rust 所有权 + `maturin`）**：以 `'py`（`Python<'py>`）在编译期证明解释器附着态，借 `Bound<'py, T>` 把 `Py_INCREF`/`Py_DECREF` 绑定到 Rust RAII `Drop`，并以 `catch_unwind` 拦住 `panic`。David Hewitt 在 `PyO3/pyo3#3382` 推动 0.21 引入 `Bound<'py, T>` 并在 0.22–0.23 移除线程局部 `GILPool`，削减高达约 30% 高频对象边界开销，空调用延迟从 33.5 ns 压至约 17.5 ns[[25]](https://github.com/PyO3/pyo3/issues/3382)。PyO3 与 `maturin` 已率先支持 `abi3` 及 Python 3.15 `abi3t`（Rust 所有权对照见 [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/)）。
+6. **`PyO3`（Rust 所有权 + `maturin`）**：以 `'py`（`Python<'py>`）在编译期证明解释器附着态，借 `Bound<'py, T>` 把 `Py_INCREF`/`Py_DECREF` 绑定到 Rust RAII `Drop`，并以 `catch_unwind` 拦住 `panic`。David Hewitt 在 `PyO3/pyo3#3382` 推动 0.21 引入 `Bound<'py, T>` 并在 0.22–0.23 移除线程局部 `GILPool`，在高频对象创建与引用传递路径上避免每次进入 GILPool 链表登记与退出批量释放的额外开销[[25]](https://github.com/PyO3/pyo3/issues/3382)。PyO3 与 `maturin` 已率先支持 `abi3` 及 Python 3.15 `abi3t`（Rust 所有权对照见 [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/)）。
 
 ### 4.2 真实大规模迁 Rust 收益与 `abi3` 轮子实证
 
@@ -345,7 +345,7 @@ PEP 3118 擅长表达单一均质连续/步长多维数值数组，却有两块�
 
 1. **封装存量纯 C 共享库、调用偏粗粒度 → 选 `cffi` API 模式 + `Py_buffer` + `abi3`**：借 C 编译器校验头文件防签名错配，产物小巧，兼通 PyPy。
 2. **封装存量现代 C++17 库、涉及高频类方法或张量互操作 → 选 `nanobind` + `nb::ndarray` + `abi3`（或版本绑定 `cp3XXt`）**：大幅削减编译时间与二进制体积，消除 `pybind11` 全局表瓶颈。
-3. **全新编写安全关键解析器、协议编解码、数据校验或高并发无 GIL 核心 → 选 `PyO3 (Bound)` + `maturin` + `abi3` / `abi3t`**：以编译期所有权彻底根绝引用计数泄漏、悬垂指针与缓冲区溢出，直接拥抱 `abi3.abi3t` 最小轮子矩阵。
+3. **全新编写安全关键解析器、协议编解码、数据校验或高并发无 GIL 核心 → 选 `PyO3 (Bound)` + `maturin` + `abi3` / `abi3t`**：以编译期所有权大幅消除常见的手动引用计数泄漏、悬垂指针与缓冲区溢出（循环引用及 `unsafe` FFI 边界除外），直接拥抱 `abi3.abi3t` 最小轮子矩阵。
 4. **既有纯 Python / NumPy 科学计算代码需渐进式局部提速且不愿引入 Rust/C++ 工具链 → 选 `Cython` + `typed memoryview`**：严控对外部第三方 C 结构体头文件的隐式布局耦合。
 5. **明确规避的反模式**：在高频热循环里逐元素调用 `ctypes`，以及在多分支错误处理路径里手写裸 `Py_INCREF` / `Py_DECREF` 而不借助 RAII 包装。
 

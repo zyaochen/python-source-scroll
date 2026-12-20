@@ -24,7 +24,7 @@
   "guards_title": "退出契约守卫（Objects/genobject.c & Python/intrinsics.c）",
   "guards": [
     "PEP 479 将 StopIteration 转为 RuntimeError 并挂 __cause__/__context__，彻底杜绝静默截断",
-    "关闭 100,000 个无清理块挂起生成器走 DEPTH1 快路径可省约 7.63 MiB GeneratorExit 瞬态分配（calc/09.py）"
+    "关闭 100,000 个无清理块挂起生成器走 DEPTH1 快路径可省约 8.39 MiB GeneratorExit 瞬态分配（88 B/个）"
   ],
   "note": "源码锚点：CPython 3.15.3 Python/codegen.c:1236、Python/intrinsics.c:141 与 Objects/genobject.c:499-540。"
 }

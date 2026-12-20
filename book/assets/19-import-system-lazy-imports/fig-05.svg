@@ -86,8 +86,8 @@
 <text x="467.0" y="423.0" font-size="12.2" fill="#2B2D42">相对普通冻结再省启动，但移除</text>
 <text x="467.0" y="441.0" font-size="12.2" fill="#2B2D42">前整体基准略慢且妨碍优化</text>
 <path d="M 688.2 407.5 C 689.0 429.8, 687.7 452.2, 688.3 474.0" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
-<text x="698.0" y="423.0" font-size="12.2" fill="#2B2D42">占常规构建 25%–30%、debug 构</text>
-<text x="698.0" y="441.0" font-size="12.2" fill="#2B2D42">建 60%–75% 时间，难兼容 make</text>
+<text x="698.0" y="423.0" font-size="12.2" fill="#2B2D42">自动生成大文件显著拖慢编译与</text>
+<text x="698.0" y="441.0" font-size="12.2" fill="#2B2D42">debug 构建，难兼容 make</text>
 <path d="M 919.4 408.5 C 919.3 429.8, 919.1 452.2, 918.7 473.8" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
 <text x="929.0" y="423.0" font-size="12.2" fill="#2B2D42">gh-108716 于 3.13 移除：代码对</text>
 <text x="929.0" y="441.0" font-size="12.2" fill="#2B2D42">象在 VM 内可变不适合固化</text>

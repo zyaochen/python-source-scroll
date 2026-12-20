@@ -9,7 +9,7 @@
   "nodes": [
     {"id": "cls", "label": "动态 BaseModel", "tag": "PyTypeObject (Python)", "angle": -90, "tone": "blue", "icon": "crown"},
     {"id": "ser", "label": "SchemaSerializer", "tag": "PyO3 Rust 结构体", "angle": -18, "tone": "red", "icon": "crash"},
-    {"id": "field", "label": "GeneralFields / Enum", "tag": "内部持有 Py<PyAny>", "angle": 54, "tone": "red", "icon": "crash"},
+    {"id": "field", "label": "SerField / Enum", "tag": "内部持有 Py<PyAny>", "angle": 54, "tone": "red", "icon": "crash"},
     {"id": "err", "label": "ValidationError", "tag": "Traceback 持栈帧", "angle": 126, "tone": "amber", "icon": "clock"},
     {"id": "gc", "label": "subtract_refs()", "tag": "依赖 tp_traverse 报边", "angle": 198, "tone": "green", "icon": "bolt"}
   ],

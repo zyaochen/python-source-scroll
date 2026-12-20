@@ -72,7 +72,7 @@ struct _object {
 
 追踪 `Include/refcount.h`（第 255–515 行）与 `Objects/object.c`（第 3300–3349 行），引用计数归零路径埋着三道关键护栏[[1]](https://github.com/python/cpython/blob/v3.15.3/Include/refcount.h)[[3]](https://github.com/python/cpython/blob/v3.15.3/Objects/object.c)：
 
-1. **Stable ABI 与 `abi3t` 函数化**：启用 `Py_LIMITED_API` 或 PEP 803 的 `_Py_OPAQUE_PYOBJECT` 后，`Py_INCREF` / `Py_DECREF` 转发为 `_Py_IncRef()` / `_Py_DecRef()`（3.10+）或 `Py_IncRef()` / `Py_DecRef()` 函数调用，`Py_REFCNT()` 与 `Py_SET_REFCNT()` 亦转为函数，彻底隔离对象头字段偏移变动[[17]](https://docs.python.org/3/c-api/refcounting.html)。
+1. **Stable ABI 与 `abi3t` 函数化**：启用 `Py_LIMITED_API` 或 PEP 803 的 `_Py_OPAQUE_PYOBJECT` 后，`Py_INCREF` / `Py_DECREF` 转发为 `_Py_IncRef()` / `_Py_DecRef()`（3.10+）或 `Py_IncRef()` / `Py_DecRef()` 函数调用；在 `_Py_OPAQUE_PYOBJECT` 或 `Py_LIMITED_API >= 3.13` / `3.14` 下，`Py_SET_REFCNT()`（3.13+）与 `Py_REFCNT()`（3.14+）亦转为函数，隔离对象头字段偏移变动[[17]](https://docs.python.org/3/c-api/refcounting.html)。
 2. **`_Py_Dealloc()` 的 Trashcan 栈溢出熔断**：删除十万层嵌套链表或深层字典时，同步递归 `Py_DECREF` → `tp_dealloc` 会击穿 C 线程栈触发 SIGSEGV。CPython 3.15.3 在 `_Py_Dealloc()` 中检查 `_Py_RecursionLimit_GetMargin(tstate)`，一旦 `margin < 2 && (type->tp_flags & Py_TPFLAGS_HAVE_GC)`，便中止当场递归，调用 `_PyTrash_thread_deposit_object()` 把对象暂存线程级 Trashcan 队列，待调用栈退浅后再迭代排空[[3]](https://github.com/python/cpython/blob/v3.15.3/Objects/object.c)。这一延迟释放窗口直接影响弱引用判死逻辑（见第 3.2 节）。
 3. **`Py_CLEAR()` 先置空再递减防重入 UAF**：在 C 扩展 `tp_dealloc` 或 `tp_clear` 中，若写成 `Py_XDECREF(self->child); self->child = NULL;`，当 `self->child` 计数归零触发自定义 `__del__` 或弱引用回调时，回调里的 Python 代码可能再次读取 `self->child` 并踩中半毁内存引发段错误。`Py_CLEAR(op)` 先拷贝原指针到临时变量、立即将槽位置为 `NULL`，再对旧指针执行 `Py_DECREF`，并用 `_Py_TYPEOF` 或 `memcpy` 规避严格别名误优化与参数二次求值[[1]](https://github.com/python/cpython/blob/v3.15.3/Include/refcount.h)[[17]](https://docs.python.org/3/c-api/refcounting.html)。
 
@@ -407,7 +407,7 @@ class ManagedFD:
 - **根因两层剥离**：
   1. **循环 GC 改写 `PyGC_Head`**：每轮循环 GC 扫描存活对象时修改前置 `PyGC_Head`，令共享物理页大面积触发 Linux CoW 复制。Instagram 早期一度全局禁用循环 GC（靠周期重启进程消化循环泄漏），但发版中一旦意外引入新循环引用就会触发内存失控[[24]](https://github.com/python/cpython/issues/75739)。
   2. **只读访问改写 `ob_refcnt`**：即便用 `gc.freeze()` 将预加载对象迁入 `permanent_generation` 跳过循环 GC，请求读取共享缓存、`None`/`True`/`False` 与静态类型仍不停改写 `ob_refcnt`，持续触发第二波 CoW 缺页[[23]](https://engineering.fb.com/2023/08/15/developer-tools/immortal-objects-for-python-instagram-meta/)。
-- **修复与演进**：先推动 Python 3.7 合入 `gc.freeze()` 堵住 `PyGC_Head` 写脏页，再在内部 Cinder 验证并向 Python 3.12 贡献 PEP 683 永生对象——经寄存器分配调优将热路径回归压至约 2% 内，大幅抬升集群共享内存、压低单机私有内存，并同时为 PEP 684 / PEP 703 扫清跨核计数竞态障碍。
+- **修复与演进**：先推动 Python 3.7 合入 `gc.freeze()` 堵住 `PyGC_Head` 写脏页，再在 Instagram 内部生产环境部署验证并向 Python 3.12 贡献 PEP 683 永生对象——经寄存器分配调优将热路径回归压至约 2% 内，大幅抬升集群共享内存、压低单机私有内存，并同时为 PEP 684 / PEP 703 扫清跨核计数竞态障碍。
 
 ### 5.2 【公开事故】Enthought 与 CPython `ThreadPoolExecutor` 单线程自锁：GC 弱引用回调重入 `queue.Queue` 非可重入锁（2014 年 3 月–2018 年 1 月）
 

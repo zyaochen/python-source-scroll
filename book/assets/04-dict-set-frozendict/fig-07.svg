@@ -61,7 +61,7 @@
 <text x="46.0" y="356.0" font-size="11" fill="#5C6378">types 模块只读视图</text>
 <rect x="46.0" y="361.0" width="64.3" height="18" rx="9" fill="#FEF3C7" stroke="#B45309" stroke-width="1"/><text x="78.2" y="373.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#78350F">包装视图</text>
 <path d="M 228.0 322.3 C 227.9 343.8, 227.9 366.2, 228.1 387.9" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
-<text x="238.0" y="337.0" font-size="12.2" fill="#2B2D42">视图 48 B + 底层 dict（多一层</text>
+<text x="238.0" y="337.0" font-size="12.2" fill="#2B2D42">视图 40 B + 底层 dict（多一层</text>
 <text x="238.0" y="355.0" font-size="12.2" fill="#2B2D42">间接解引用）</text>
 <path d="M 458.3 322.2 C 458.4 343.8, 459.4 366.2, 458.5 388.0" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
 <text x="468.5" y="337.0" font-size="12.2" fill="#2B2D42">只读代理、不可哈希；底层 dict</text>

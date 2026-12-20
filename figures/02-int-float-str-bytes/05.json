@@ -8,7 +8,7 @@
     {"id": "s0", "label": "SSTATE_NOT_INTERNED (0)", "sub": "普通堆字符串，计数归零即回收", "row": 0, "col": 0, "tone": "slate", "icon": "server"},
     {"id": "s1", "label": "SSTATE_INTERNED_MORTAL (1)", "sub": "入解释器驻留表，两处表引用不计入 refcnt", "row": 0, "col": 1, "tone": "blue", "icon": "clock"},
     {"id": "s2", "label": "SSTATE_INTERNED_IMMORTAL (2)", "sub": "动态永生驻留，运行期常驻至解释器退出", "row": 1, "col": 1, "tone": "amber", "icon": "bolt"},
-    {"id": "s3", "label": "SSTATE_INTERNED_STATIC (3)", "sub": "空串/256 Latin-1/_Py_ID，全局静态永生", "row": 1, "col": 0, "tone": "green", "icon": "crown"}
+    {"id": "s3", "label": "SSTATE_INTERNED_IMMORTAL_STATIC (3)", "sub": "空串/256 Latin-1/_Py_ID，全局静态永生", "row": 1, "col": 0, "tone": "green", "icon": "crown"}
   ],
   "transitions": [
     {"from": "s0", "to": "s1", "label": "sys.intern() / 常量折叠(GIL)", "tone": "blue", "curve": -34},

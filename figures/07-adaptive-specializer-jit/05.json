@@ -11,7 +11,7 @@
     {"id": "bloom", "label": "executor_blooms", "tag": "m=256, k=6 连续数组", "angle": -18, "tone": "purple", "icon": "bolt"},
     {"id": "watch", "label": "Dict / Type Watchers", "tag": "globals<=6 / builtins<=3", "angle": 54, "tone": "amber", "icon": "clock"},
     {"id": "cold", "label": "Cold Cleanup", "tag": "每 1000 个执行器清冷", "angle": 126, "tone": "green", "icon": "server"},
-    {"id": "del", "label": "Deletion List", "tag": "确认无人执卡后释放", "angle": 198, "tone": "red", "icon": "crash"}
+    {"id": "del", "label": "Deletion List", "tag": "确认无人执行后释放", "angle": 198, "tone": "red", "icon": "crash"}
   ],
   "groups": [
     {"label": "活跃执行器与依赖索引", "members": ["code", "bloom"], "tone": "blue"},

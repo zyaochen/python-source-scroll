@@ -29,5 +29,5 @@
     "2. 每个叶子异常至多命中一条 except* 子句；异常组按原始树结构保形分裂并经 derive() 拷贝 __traceback__/__context__/__cause__/__notes__。",
     "3. _PyExc_PrepReraiseStar 用 is_same_exception_metadata 区分原组重抛（按叶子指针 ID 投影保形）与分支新抛（作为平级兄弟并入新组）。"
   ],
-  "note": "源码锚点：CPython 3.15.3 Python/codegen.c L2625–2810、Python/ceval.c L2301 与 Objects/exceptions.c L1322–1702。"
+  "note": "源码锚点：CPython 3.15.3 Python/codegen.c L2625–2842、Python/ceval.c L2301 与 Objects/exceptions.c L1322–1702。"
 }

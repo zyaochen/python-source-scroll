@@ -1,6 +1,6 @@
 # PY-15｜并发与并行｜threading、multiprocessing、fork 死锁与共享内存 IPC
 
-> **一句话**：CPython 的 `threading` 与 `multiprocessing` 共用同一套 OS 并发底盘——1:1 POSIX 线程与主线程独占信号划定了单进程边界，而多线程进程里裸调 `os.fork()` 必然遗留不可见的外部 C 锁；Python 3.14 在 Linux 将默认启动方式从 `fork` 切至 `forkserver`，配合 `SharedMemory(..., track=False)`，才补齐安全派生与零拷贝 IPC 两条基线。
+> **一句话**：CPython 的 `threading` 与 `multiprocessing` 共用同一套 OS 并发底盘——1:1 POSIX 线程与主线程独占信号划定了单进程边界，而多线程进程里裸调 `os.fork()` 极易在竞态窗口遗留不可见的外部 C 锁；Python 3.14 在 Linux 将默认启动方式从 `fork` 切至 `forkserver`，配合 `SharedMemory(..., track=False)`，才补齐安全派生与零拷贝 IPC 两条基线。
 >
 > 🎯 **这篇文档解决什么问题**：对照 CPython 3.15.3 一手源码，讲清 `Python/thread_pthread.h` 与 `Modules/_threadmodule.c` 的 1:1 线程映射、`ThreadHandle` 状态机、1 B `PyMutex` 与主线程信号投递，讲清 `Modules/posixmodule.c` 中 `PyOS_BeforeFork` / `PyOS_AfterFork_Child` 为何救不了 OpenSSL、OpenMP 与 gRPC 后台线程的 C 锁，拆解 Python 3.14 默认 `forkserver` 与 3.15 只读容器回退，量化 `Queue` 的 4.0 倍拷贝放大与 `SharedMemory` / `resource_tracker` 陷阱，并给出三起公开事故、一组 16 Worker 算例与 12 条上线检查项。
 >
@@ -61,7 +61,7 @@ do_start_joinable_thread(void (*func)(void *), void *arg, pthread_t* out_id)
 
 源码揭示了四处直接影响容量与排障的底层约束[[1]](https://github.com/python/cpython/blob/v3.15.3/Python/thread_pthread.h)：
 
-1. **平台栈尺寸差异与安全下限**：未调用 `threading.stack_size()` 时，Linux 沿用 OS 默认值（glibc 8 MiB，musl 通常 128 KiB）；FreeBSD 抬高至 4 MiB（`0x400000`），AIX 为 2 MiB（`0x200000`），以防默认 1,000 层递归先触发硬件段错误而非 `RecursionError`（`bpo-38852`）。自定义栈下限为 `max(PTHREAD_STACK_MIN, 32 KiB)`。
+1. **平台栈尺寸差异与安全下限**：未调用 `threading.stack_size()` 时，Linux 沿用 OS 默认值（glibc 8 MiB，musl 通常 128 KiB）；FreeBSD 抬高至 4 MiB（`0x400000`），AIX 为 2 MiB（`0x200000`），Android `Py_DEBUG` 模式抬高至 8 MiB（`0x800000`，`bpo-38852`），以防默认 1,000 层递归先触发硬件段错误而非 `RecursionError`。自定义栈下限为 `max(PTHREAD_STACK_MIN, 32 KiB)`。
 2. **原生 `malloc` 包装回调**：`pythread_callback` 刻意不用 `PyMem_RawMalloc()`，防止新线程绑定前恰逢另一线程调 `PyMem_SetAllocator()` 引发数据竞争。
 3. **`ident` 与 `native_id` 区分**：`thread.ident` 来自 `pthread_self()` 的整型强转（musl 下实为指针地址，退出后会被复用）；`thread.native_id` 通过 Linux `syscall(SYS_gettid)` 或 macOS `pthread_threadid_np()` 返回真实内核 TID，可直接与 `perf`、`top -H` 及 `/proc/<pid>/task/` 对齐。
 4. **虚拟地址预留与物理 RSS 背离**：Linux 按需缺页分配栈物理页，常规 Python 线程（3.11+ 帧已迁至堆上连续 `_PyInterpreterFrame` 栈，见 [PY-06](./06-ceval-frames-bytecode.md)）稳态仅触碰约 64 KiB 物理栈页，但 8 MiB 虚拟地址（VSZ）在创建瞬间即计入进程地址空间。按 `calc/15.py` 复算：
@@ -77,7 +77,7 @@ do_start_joinable_thread(void (*func)(void *), void *arg, pthread_t* out_id)
 
 ### 1.2 `Modules/_threadmodule.c`：`ThreadHandle` 状态机与 1 B `PyMutex` 锁
 
-CPython 3.15.3 已将 `threading.Lock` 与 `RLock` 从旧式堆分配 `PyThread_type_lock` 彻底重构为内嵌 1 B `PyMutex` 的轻量对象（底层泊车锁见 [PY-14](./14-brc-qsbr-critical-sections.md)），并移除了弃用的纯 Python `RLock` 回退实现[[2]](https://github.com/python/cpython/blob/v3.15.3/Modules/_threadmodule.c)：
+CPython 3.15.3 已将 `_thread` 层的 `Lock` 与 `RLock` 从旧式堆分配 `PyThread_type_lock` 重构为内嵌 1 B `PyMutex` 的轻量对象（底层泊车锁见 [PY-14](./14-brc-qsbr-critical-sections.md)），并在 3.15 移除了 C 版 `RLock` 接受任意位置/关键字参数的已弃用行为（`gh-134087`；`Lib/threading.py` 仍保留 `_PyRLock` 纯 Python 回退实现）[[2]](https://github.com/python/cpython/blob/v3.15.3/Modules/_threadmodule.c)：
 
 ```c
 // Modules/_threadmodule.c (CPython 3.15.3)
@@ -180,7 +180,7 @@ PyOS_BeforeFork(void)
 
 ### 2.4 Python 3.12 多线程 `fork()` 告警源码拆解
 
-Python 3.12 在 `Modules/posixmodule.c`（第 8560–8636 行）新增内核级线程数探测与告警[[4]](https://github.com/python/cpython/blob/v3.15.3/Modules/posixmodule.c)[[16]](https://docs.python.org/3/whatsnew/3.12.html)：`get_number_of_os_threads()` 在 Linux 读取 `/proc/self/stat` 第 20 列（`num_threads`），在 macOS 调用 Mach `task_threads()`；若 OS 接口不可用才回退统计 `len(threading._active) + len(threading._limbo)`。父进程在 `PyOS_AfterFork_Parent()` 前采样、恢复世界后调用 `warn_about_fork_with_threads()`，线程数 > 1 即发：
+Python 3.12 在 `Modules/posixmodule.c`（第 8530–8636 行）新增内核级线程数探测与告警[[4]](https://github.com/python/cpython/blob/v3.15.3/Modules/posixmodule.c)[[16]](https://docs.python.org/3/whatsnew/3.12.html)：`get_number_of_os_threads()` 在 Linux 读取 `/proc/self/stat` 第 20 列（`num_threads`），在 macOS 调用 Mach `task_threads()`；若 OS 接口不可用才回退统计 `len(threading._active) + len(threading._limbo)`。父进程在 `PyOS_AfterFork_Parent()` 前采样、恢复世界后调用 `warn_about_fork_with_threads()`，线程数 > 1 即发：
 
 ```text
 DeprecationWarning: This process (pid=12345) is multi-threaded, use of fork() may lead to deadlocks in the child.
@@ -307,7 +307,7 @@ def put(self, obj, block=True, timeout=None):
 
 ### 5.1 【公开事故】Apache Airflow 3 Task SDK：Linux 多线程 `fork()` 继承 OpenSSL 全局锁永久死锁（2026 年 8–9 月）
 
-- **时间与组织**：2026 年 8 月 17 日由 Apache Airflow 维护者 `amoghrajesh` 在 `apache/airflow#71707` 披露，2026 年 9 月 14 日经 PR `#72164` 合入并随 Airflow 3.3.2 / 3.4.0 发布[[27]](https://github.com/apache/airflow/issues/71707)[[28]](https://github.com/apache/airflow/pull/72164)。
+- **时间与组织**：2026 年 8 月 17 日由 Apache Airflow 维护者 `amoghrajesh` 在 `apache/airflow#71707` 披露，2026 年 9 月 14 日经 PR `#72164` 合入并随 Airflow 3.4.0 发布[[27]](https://github.com/apache/airflow/issues/71707)[[28]](https://github.com/apache/airflow/pull/72164)。
 - **线上现象**：Linux 上的 Airflow 3 任务（凡涉及 `google-auth`/`urllib3`/`requests` 对外 HTTPS 调用的云 Hook/Operator 或早期拉取 DAG bundle）会间歇性永久卡在 `RUNNING` 且无日志；因死锁早于 `execute()`，任务级 `execution_timeout` 无法自愈[[27]](https://github.com/apache/airflow/issues/71707)[[28]](https://github.com/apache/airflow/pull/72164)。
 - **根因诊断**：间隔数分钟抓取 `py-spy dump --pid <hung-pid> --subprocesses`，证实子进程内所有活跃线程——即便分别连向不同远端主机——均冻结在同一堆栈帧[[27]](https://github.com/apache/airflow/issues/71707)：
 
@@ -376,7 +376,7 @@ UserWarning: resource_tracker: There appear to be 1 leaked shared_memory objects
 
 ## 第 6 章 · Runbook：线程栈、多线程 `fork` 拦截、`forkserver` 迁移与共享内存治理
 
-- [ ] **CI 门禁提升多线程 `os.fork()` 告警为硬失败**：在集成测试设 `PYTHONWARNINGS=error::DeprecationWarning`，捕获 `This process is multi-threaded, use of fork() may lead to deadlocks in the child`[[4]](https://github.com/python/cpython/blob/v3.15.3/Modules/posixmodule.c)[[16]](https://docs.python.org/3/whatsnew/3.12.html)；任何命中阻断发布。
+- [ ] **CI 门禁提升多线程 `os.fork()` 告警为硬失败**：在集成测试设 `PYTHONWARNINGS=error::DeprecationWarning`，捕获 `This process (pid=<PID>) is multi-threaded, use of fork() may lead to deadlocks in the child.`[[4]](https://github.com/python/cpython/blob/v3.15.3/Modules/posixmodule.c)[[16]](https://docs.python.org/3/whatsnew/3.12.html)；任何命中阻断发布。
 - [ ] **审计真实 OS 线程数而非仅查 `threading.active_count()`**：执行 `awk '/^Threads:/{print $2}' /proc/<PID>/status`[[4]](https://github.com/python/cpython/blob/v3.15.3/Modules/posixmodule.c)；若 OS 线程数 > 1（含 OpenBLAS/OpenMP/gRPC/OTel 线程），停止使用 `fork` 上下文。
 - [ ] **显式声明局部启动上下文并完成 3.14/3.15 核验**：核对 `mp.get_start_method()`，代码层用 `mp.get_context('forkserver')` 或 `mp.get_context('spawn')`[[6]](https://github.com/python/cpython/blob/v3.15.3/Lib/multiprocessing/context.py)[[14]](https://docs.python.org/3/library/multiprocessing.html)；升级前确认目标函数均可 `pickle` 且含 `if __name__ == "__main__":` 守卫。
 - [ ] **只读容器核验临时目录与 `forkserver` 自动回退**：执行 `python3 -c "from multiprocessing import util, get_start_method; print(util._has_writeable_tempdir(), get_start_method())"`[[6]](https://github.com/python/cpython/blob/v3.15.3/Lib/multiprocessing/context.py)[[23]](https://github.com/python/cpython/issues/155717)；意外退回 `spawn` 致冷启 > 2 s 时挂载可写内存 `/tmp` 并设 `TMPDIR`。

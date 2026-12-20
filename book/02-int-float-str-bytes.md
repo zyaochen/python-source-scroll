@@ -35,7 +35,7 @@
 
 在 C、Go 与 Rust 中，整数默认绑定固定字宽（`int32`、`int64`），溢出触发回绕或显式报错；Python 则要求 `int` 具备无缝任意精度——小到循环下标 0，大到 2,048 位加密模数，在用户侧均为同一个 `int` 类型。其底层实现由 `Include/cpython/longintrepr.h`、`Include/internal/pycore_long.h` 与 `Objects/longobject.c` 承担[[1]](https://github.com/python/cpython/blob/v3.15.3/Include/cpython/longintrepr.h)[[2]](https://github.com/python/cpython/blob/v3.15.3/Objects/longobject.c)[[3]](https://github.com/python/cpython/blob/v3.15.3/Include/internal/pycore_long.h)。
 
-Python 3.11 及以前，`PyLongObject` 沿用变长对象头 `PyObject_VAR_HEAD`，靠带符号的 `ob_size` 同时编码正负号与 `digit` 数组长度（正数 `ob_size > 0`、零 `ob_size == 0`、负数 `ob_size < 0`）。该布局在热路径算术中代价明显：取长度每次需取绝对值 `Py_ABS(Py_SIZE(a))`，判零、判负与判单字紧凑值又要经历多层分支。Python 3.12（`gh-104668`）重构 `PyLongObject`，剥离 `PyVarObject` 并引入紧凑的 `struct _PyLongValue`[[19]](https://docs.python.org/3/whatsnew/3.12.html)：
+Python 3.11 及以前，`PyLongObject` 沿用变长对象头 `PyObject_VAR_HEAD`，靠带符号的 `ob_size` 同时编码正负号与 `digit` 数组长度（正数 `ob_size > 0`、零 `ob_size == 0`、负数 `ob_size < 0`）。该布局在热路径算术中代价明显：取长度每次需取绝对值 `Py_ABS(Py_SIZE(a))`，判零、判负与判单字紧凑值又要经历多层分支。Python 3.12（`gh-101291`）重构 `PyLongObject`，剥离 `PyVarObject` 并引入紧凑的 `struct _PyLongValue`[[19]](https://docs.python.org/3/whatsnew/3.12.html)：
 
 ```c
 // Include/cpython/longintrepr.h (CPython 3.15.3, 64-bit LP64)
@@ -360,13 +360,13 @@ Python 3.15 以两项互补特性补齐了从可变缓冲到不可变 `bytes` �
 
 ### 5.2 【公开事故】CPython 3.12 永生驻留字符串关闭期泄漏：子解释器持续涨内存与 LeakSanitizer 86,609 B 告警（2023–2025）
 
-- **时间与组织**：2023 年 10 月 5 日社区开立 `python/cpython#110411`（子解释器创建销毁持续泄漏），2023 年 12 月 15 日开立 `python/cpython#113190`（Python 3.12.1 触发 LLVM LeakSanitizer 报错）；PEP 683 共同作者 Eddie Elizondo 通过 PR `#113601` 于 2024 年 8 月合入修复并回移植至 3.13（`#130581`）与 3.12（`#130582`），至 2025 年 2 月与 10 月收口关闭[[29]](https://github.com/python/cpython/issues/110411)[[30]](https://github.com/python/cpython/issues/113190)。
+- **时间与组织**：2023 年 10 月 5 日社区开立 `python/cpython#110411`（子解释器创建销毁持续泄漏），2023 年 12 月 15 日开立 `python/cpython#113190`（Python 3.12.1 触发 LLVM LeakSanitizer 报错）；PEP 683 共同作者 Eddie Elizondo 通过 PR `#113601` 于 2024 年 8 月合入 `main`（Python 3.14）修复，维护者随后评估决定不回移植至 3.13/3.12（自动生成的回移植 PR `#130581` 与 `#130582` 均未合入关闭），两起 issue 分别于 2025 年 2 月与 10 月收口关闭[[29]](https://github.com/python/cpython/issues/110411)[[30]](https://github.com/python/cpython/issues/113190)。
 - **现象**：最简命令 `PYTHONMALLOC=malloc python -c 'print("Hello")'` 在 LeakSanitizer 下，Python 3.10/3.11 报零泄漏，升级至 3.12.1 即报 `SUMMARY: AddressSanitizer: 86609 byte(s) leaked in 1677 allocation(s)`，直接阻断嵌入式 Python 与 C 扩展团队的 CI 内存检查[[30]](https://github.com/python/cpython/issues/113190)；循环创建销毁子解释器的进程则按周期持续上涨 RSS[[29]](https://github.com/python/cpython/issues/110411)。
 - **根因与启示**：Python 3.12 落地 PEP 683 时将大量驻留字符串标为 `SSTATE_INTERNED_IMMORTAL`，但因初版尚不能确保 `Py_Finalize()` 后所有分配器状态完全干净，非调试发布构建在关闭路径直接跳过了永生驻留串回收[[16]](https://peps.python.org/pep-0683/)[[30]](https://github.com/python/cpython/issues/113190)。PR `#113601` 在补齐关闭期保证后重新启用清理。这起事故明确划出了永生机制边界：永生换来运行期零引用计数争用，却把回收推迟到解释器退出；在 `python3.15t` 中所有 `sys.intern()` 自动永生，若在业务路径误用，内存不会随请求结束回落。
 
 ### 5.3 【公开事故】Starlette `CVE-2024-47874`：无界 multipart 字段以不可变 `bytes` 缓冲触发内存耗尽 DoS（2024 年 10 月）
 
-- **时间与组织**：2024 年 10 月 15 日由 Starlette（FastAPI 底层 ASGI 框架）团队发布高危安全通告 `GHSA-f96h-pmfr-66vw`（`CVE-2024-47874`），影响 `< 0.39.2`，在 0.40.0 修复[[27]](https://github.com/encode/starlette/security/advisories/GHSA-f96h-pmfr-66vw)。
+- **时间与组织**：2024 年 10 月 15 日由 Starlette（FastAPI 底层 ASGI 框架）团队发布高危安全通告 `GHSA-f96h-pmfr-66vw`（`CVE-2024-47874`），影响 `< 0.40.0`，在 0.40.0 修复[[27]](https://github.com/encode/starlette/security/advisories/GHSA-f96h-pmfr-66vw)。
 - **线上现象**：任何通过 `await request.form()` 接收表单的 Starlette / FastAPI 服务，面对少量并发 `curl -F 'big=</dev/urandom'`（不含 `filename` 属性的大体积文本表单字段），即使前端反向代理设了常规请求大小限制，仍会因高频分配与复制显著拖慢进程、诱发系统 swap 直至触发内核 OOM Killer 击杀[[27]](https://github.com/encode/starlette/security/advisories/GHSA-f96h-pmfr-66vw)。
 - **根因与修复**：Starlette 将无 `filename` 的分片视作文本表单字段，并在流式读取时无上限地累积到不可变 `bytes` 缓冲中；每次追加分片都重新 `malloc` 并把历史全部字节 `memcpy` 一遍。0.40.0 版本改用可变 `bytearray` 并强制施加字段大小上限根治漏洞[[27]](https://github.com/encode/starlette/security/advisories/GHSA-f96h-pmfr-66vw)；升级至 Python 3.15 后，同类解析器还可配合 `bytearray.take_bytes()` 消除交付不可变 `bytes` 时的最后一次拷贝[[12]](https://github.com/python/cpython/blob/v3.15.3/Objects/bytearrayobject.c)。
 

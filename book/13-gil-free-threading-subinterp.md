@@ -208,7 +208,7 @@ run with PYTHON_GIL=0 or -Xgil=0.
 
 落地 Free-Threading 还涉及三项关键变化：
 
-1. **线程上下文默认行为调整**：Python 3.14 起，无 GIL 构建默认将 `-X context_aware_warnings` 与 `sys.flags.thread_inherit_context` 设为 `True`（标准构建默认 `False`），使 `warnings.catch_warnings()` 与新启线程的 `contextvars.Context`（含 `decimal` 上下文）天然隔离于跨线程竞争[[10]](https://docs.python.org/3/whatsnew/3.14.html)[[13]](https://docs.python.org/3/howto/free-threading-python.html)。
+1. **线程上下文默认行为调整**：Python 3.14 起，无 GIL 构建默认将 `sys.flags.context_aware_warnings`（`-X context_aware_warnings`）与 `sys.flags.thread_inherit_context` 设为 `1`（标准构建默认 `0`），使 `warnings.catch_warnings()` 与新启线程的 `contextvars.Context`（含 `decimal` 上下文）天然隔离于跨线程竞争[[10]](https://docs.python.org/3/whatsnew/3.14.html)[[13]](https://docs.python.org/3/howto/free-threading-python.html)。
 2. **PEP 803 `abi3t` 统一分发**：Python 3.13/3.14 的无 GIL 构建因暴露对象头变化而无法兼容旧 `abi3`，迫使生态按小版本单独发 `cp313t` / `cp314t` wheel。Python 3.15 通过 PEP 803 定义无 GIL 稳定 ABI `abi3t`（宏 `Py_TARGET_ABI3T` 将 `PyObject` 彻底不透明化，结合 PEP 697 负 `basicsize` 与 PEP 793 `PyModExport_*`），允许 `meson-python`、`scikit-build-core` 与 `Maturin` 编译跨未来版本复用的 `abi3.abi3t` 二进制包[[11]](https://docs.python.org/3/whatsnew/3.15.html)[[12]](https://peps.python.org/pep-0803/)。
 3. **Amdahl 净加速边界**：设单线程税为 $`s_{\text{tax}}`$（3.14t/3.15t 取 8%，3.13t 实验版取 40%），去锁后残余串行争用比例为 $`f_s`$，则 $`N`$ 核相对标准 GIL 单进程的净加速比为：
 
@@ -345,7 +345,7 @@ if missing_actions:
 - **根因与逐层修复**：借助 `samply` 原生火焰图逐层剥出过去被 GIL 掩盖的四处争用：
   1. **未启用仍持锁的 `tracemalloc`（`cpython#143057` / PR `#143065`）**：NumPy 分配包装器高频调用 `tracemalloc` C API，原实现即便未开启追踪仍先争抢全局锁检查开关状态，修复改为无锁原子快路径[[27]](https://github.com/python/cpython/issues/143057)。
   2. **ufunc 晋升缓存与数组创建临界区争用**：`libc++` 的 `std::shared_mutex` 在纯读路径仍频繁跌入慢路径，NumPy 改为无锁快路径缓存并精简数组创建临界区[[26]](https://github.com/numpy/numpy/issues/30494)。
-  3. **全局 `PyCapsule` 引用计数缓存行乒乓**：Sam Gross 定位到永不释放的全局默认内存处理器 `PyDataMem_DefaultHandler` 与浮点异常处理器 `PyCapsule` 在多核间高频原子增减引用计数；仅将其改为永生对象，M4 Pro 测试耗时便从约 8.6 s 降至约 6.21 s[[26]](https://github.com/numpy/numpy/issues/30494)。
+  3. **全局 `PyCapsule` 引用计数缓存行乒乓**：Sam Gross 定位到永不释放的全局默认内存处理器 `PyDataMem_DefaultHandler` 在多核间高频原子增减引用计数，仅将其改为永生对象，M4 Pro 测试耗时便从约 8.6 s 降至约 6.21 s；随后 Nathan Goldbaum 又将同类的浮点异常处理器 `PyCapsule` 一并永生化[[26]](https://github.com/numpy/numpy/issues/30494)。
   4. **系统底层 `malloc`/`free` 争用（`cpython#144914` / PR `#144916`）**：高频小数组分配在系统分配器上内部串行化，CPython 3.15 在无 GIL 构建将 `PyMem_Raw` 默认切换至 `mimalloc` 线程本地分配消除该瓶颈[[28]](https://github.com/python/cpython/issues/144914)。
 
 ### 5.3 【公开事故】pybind11 与 Apache `mod_wsgi` 子解释器导入死锁：`PyGILState_Ensure` 锁错解释器（2019 年 10 月）
@@ -372,7 +372,7 @@ if missing_actions:
 
 ## 第 6 章 · Runbook：GIL 争用诊断、Free-Threading 准入与子解释器上线检查
 
-- [ ] **量化线上 GIL 持有占比（Python 3.15 Tachyon）**：执行 `python3.15 -m profiling.sampling run --mode gil -p <PID> -d 30` 采样 30 秒[[11]](https://docs.python.org/3/whatsnew/3.15.html)；若单进程 GIL 活跃占比高于 70% 且多核宿主机总 CPU 低于 25%，确认已触及单 GIL 瓶颈，优先剥离热路径纯 Python 序列化或规划多核改造。
+- [ ] **量化线上 GIL 持有占比（Python 3.15 Tachyon）**：执行 `python3.15 -m profiling.sampling attach --mode gil -d 30 <PID>` 采样 30 秒[[11]](https://docs.python.org/3/whatsnew/3.15.html)；若单进程 GIL 活跃占比高于 70% 且多核宿主机总 CPU 低于 25%，确认已触及单 GIL 瓶颈，优先剥离热路径纯 Python 序列化或规划多核改造。
 - [ ] **定位热路径同步日志与持锁 C 扩展**：对照 `--mode gil` 与 `--mode wall` 火焰图或运行 `py-spy top --gil --pid <PID>`，检查 `logging`/`structlog`、`json`、正则或第三方 C 扩展是否占 GIL 持有时间超 15%；同步日志改走独立队列线程，不放锁 C 计算移入独立工作池。
 - [ ] **审计 `sys.getswitchinterval()` 异常调优**：运行 `python3 -c "import sys; print(sys.getswitchinterval())"` 检查是否偏离默认 0.005 s（5 ms）[[5]](https://docs.python.org/3/library/sys.html)；标准 GIL 混合负载中被调大至超 0.02 s 时回拨 0.005 s 并复测 P99；迁入 `3.15t` 后清理所有遗留 `setswitchinterval` 调用。
 - [ ] **就绪探针强断言拦截 Free-Threading 静默回退**：在 `python3.15t` 完成全部模块及懒加载插件导入后的 readiness 钩子中校验 `assert not sys._is_gil_enabled()`[[5]](https://docs.python.org/3/library/sys.html)；一旦返回 `True` 直接阻断发布，杜绝带 8% CPU 税与 18% 内存税单锁上线。
@@ -380,7 +380,7 @@ if missing_actions:
 - [ ] **核验二进制 Wheel 与 `abi3t` 兼容性**：运行 `python3.15t -m pip debug --verbose` 并核对环境 `.so` 后缀，确认核心扩展命中 `cp315t` 或 PEP 803 `abi3t` 标签[[12]](https://peps.python.org/pep-0803/)；遇源码回退编译时在 CI 加跑 8 线程 60 秒并发压力回归，验证无数据竞争或段错误。
 - [ ] **预留 `3.15t` 单核税与 15%–20% 内存预算**：实测标准 `3.15` 与 `3.15t` 的单线程耗时与峰值 RSS，要求单线程增幅不超 12%，容器 `memory.max` 较旧基线至少预留 +25% 余量以吸收 32 B 对象头与 `mimalloc` 开销[[9]](https://peps.python.org/pep-0779/)[[15]](https://github.com/python/cpython/blob/v3.15.3/Include/object.h)；1–2 vCPU 低配 Pod 维持标准构建。
 - [ ] **用原生采样器排查去锁后隐蔽争用**：在 `3.15t` 做 2/4/8/16 线程阶梯压测，若 8 线程加速比低于 4.5x，用 `samply record` 或 `perf record -g` 排查 `futex`、`PyMutex_Lock`、共享全局对象原子计数与系统 `malloc`/`free` 热点[[26]](https://github.com/numpy/numpy/issues/30494)[[28]](https://github.com/python/cpython/issues/144914)，按无锁快路径、永生化共享句柄、切换 CPython raw 分配器逐层治理。
-- [ ] **核对 3.14+ 线程上下文与告警继承行为**：运行 `python3.15t -c "import sys; print(sys.flags.context_aware_warnings, sys.flags.thread_inherit_context)"` 确认标志为 `True`[[10]](https://docs.python.org/3/whatsnew/3.14.html)；若旧代码依赖全局 `warnings.simplefilter` 或假定子线程 `contextvars` 为空，通过单测核验，过渡期可显式设 `-X thread_inherit_context=0`。
+- [ ] **核对 3.14+ 线程上下文与告警继承行为**：运行 `python3.15t -c "import sys; print(sys.flags.context_aware_warnings, sys.flags.thread_inherit_context)"` 确认输出为 `1 1`[[10]](https://docs.python.org/3/whatsnew/3.14.html)；若旧代码依赖全局 `warnings.simplefilter` 或假定子线程 `contextvars` 为空，通过单测核验，过渡期可显式设 `-X thread_inherit_context=0`。
 - [ ] **子解释器上线前扫描扩展声明与 `PyGILState` 符号**：用 `python3.15 -c "import concurrent.interpreters as ci; i=ci.create(); i.exec('import <ext>'); i.close()"` 验证 `Py_MOD_PER_INTERPRETER_GIL_SUPPORTED`；对自研扩展跑 `nm -u <ext>.so | grep PyGILState`，发现原生回调仍用 `PyGILState_Ensure` 时按 PEP 788 迁至 `PyInterpreterGuard` 与 `PyThreadState_Ensure`[[23]](https://peps.python.org/pep-0788/)[[29]](https://github.com/pybind/pybind11/issues/1975)。
 - [ ] **验证跨解释器大缓冲零拷贝通道**：对拟经 `InterpreterPoolExecutor` 或 `Queue` 传递的超 1 MiB 只读载荷执行 `concurrent.interpreters.is_shareable(obj)` 校验[[21]](https://docs.python.org/3/library/concurrent.interpreters.html)；若返回 `False` 触发 `pickle` 拷贝，将其封装为 `bytes` 或 `memoryview` 实现微秒级零拷贝共享。
 - [ ] **预置 `PYTHON_GIL=1` 秒级止血回滚开关**：在 `python3.15t` 部署清单保留 `PYTHON_GIL=1` 降级项及标准非 `t` 镜像回滚路径[[8]](https://docs.python.org/3/whatsnew/3.13.html)[[13]](https://docs.python.org/3/howto/free-threading-python.html)；灰度期若现竞态错算、随机崩溃或 RSS 越过 85% 警戒线，立即以 `PYTHON_GIL=1` 重启恢复单锁语义，再摘除实例离线排查转储。

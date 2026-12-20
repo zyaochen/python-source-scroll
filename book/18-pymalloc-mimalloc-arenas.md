@@ -143,7 +143,7 @@ Python 3.10 通过 PR `#14474`（`bpo-37448`）默认启用 3 级基数树（`WI
 Python 3.15 为 `pymalloc` 再添两项底层特性[[15]](https://docs.python.org/3/whatsnew/3.15.html)：
 
 1. **2 MiB 显式大页与 THP 提示（`gh-144319`）**：x86_64 的 4 KiB dTLB 仅 64–128 项，单个 1 MiB Arena（256 页）即可打穿[[21]](https://github.com/python/cpython/issues/144319)。3.15 一方面在普通 `mmap` 后追加 `madvise(MADV_HUGEPAGE)`，另一方面提供 `--with-pymalloc-hugepages` 与运行期 `PYTHON_PYMALLOC_HUGEPAGES=1`，将 Arena 扩至 2 MiB（128 个 Pool）并尝试 `MAP_HUGETLB` / `MEM_LARGE_PAGES`（自动回退常规页），128 MiB 堆所需 TLB 项由 32,768 条降至 64 条（512:1）。代价是两条红线：Linux 大页池耗尽时连 `os.fork()` COW 缺页也会直接送出 `SIGBUS` 杀进程[[13]](https://docs.python.org/3/using/cmdline.html)，且单 16 B 块钉死放大升至 131,072 倍。
-2. **Linux 匿名 VMA 注释（`gh-141770`）**：Linux 5.17+ 开启 `-X dev` 或调试构建时，经 `PR_SET_VMA_ANON_NAME` 将 Arena 标为 `[anon:cpython:pymalloc]`（或 `hugepage`），在 `/proc/<pid>/maps` 直接剥离 `pymalloc` 占比[[23]](https://github.com/python/cpython/issues/141770)。
+2. **Linux 匿名 VMA 注释（`gh-141770`）**：Linux 5.17+ 开启 `-X dev` 或调试构建时，经 `PR_SET_VMA_ANON_NAME` 将 Arena 标为 `[anon:cpython:pymalloc]`（或 `[anon:cpython:pymalloc:hugepage]`），在 `/proc/<pid>/maps` 直接剥离 `pymalloc` 占比[[23]](https://github.com/python/cpython/issues/141770)。
 
 ---
 
@@ -188,7 +188,7 @@ Python 3.15 为 `pymalloc` 再添两项底层特性[[15]](https://docs.python.or
 
 ### 3.1 为什么无 GIL 需要抛弃 pymalloc：每线程四类私有堆与遗弃段托管
 
-`pymalloc` 的 `usedpools`、`usable_arenas` 与基数树全靠 GIL 隐式串行化。PEP 703 拆掉 GIL 后，给 `pymalloc` 加全局互斥锁会让多核小对象分配退化为单核排队；同时无 GIL 需要 GC 脱离全局 `PyGC_Head` 双链表（避免跨核缓存行乒乓）直接遍历容器对象[[18]](https://peps.python.org/pep-0703/)[[20]](https://github.com/python/cpython/issues/113141)。因此 CPython 3.13 内置 Microsoft Research 的 `mimalloc`[[26]](https://github.com/microsoft/mimalloc)，3.15.3 升级至 v2.5.2（`MI_MALLOC_VERSION = 20502`）[[5]](https://github.com/python/cpython/blob/v3.15.3/Include/internal/mimalloc/mimalloc/types.h)。
+`pymalloc` 的 `usedpools`、`usable_arenas` 与基数树全靠 GIL 隐式串行化。PEP 703 拆掉 GIL 后，给 `pymalloc` 加全局互斥锁会让多核小对象分配退化为单核排队；同时无 GIL 需要 GC 脱离全局 `PyGC_Head` 双链表（避免跨核缓存行乒乓）直接遍历容器对象[[18]](https://peps.python.org/pep-0703/)[[20]](https://github.com/python/cpython/issues/113141)。因此 CPython 3.13 内置 Microsoft Research 的 `mimalloc`[[26]](https://github.com/microsoft/mimalloc)，3.15.3 升级至 v2.5.2（`MI_MALLOC_VERSION = 20502`，定义于 `Include/internal/mimalloc/mimalloc.h`）[[4]](https://github.com/python/cpython/blob/v3.15.3/Include/internal/pycore_mimalloc.h)。
 
 ![无 GIL 下四类线程局部堆与遗弃段跨线程回收拓扑](assets/18-pymalloc-mimalloc-arenas/fig-05.svg)
 
@@ -307,7 +307,7 @@ struct _mimalloc_thread_state {
 
 ![mimalloc 延迟归还推高基准 RSS 并拖慢 3.14t 回收](assets/18-pymalloc-mimalloc-arenas/fig-09.svg)
 
-- **现象一（`#135153`：`mimalloc` 延迟归还放大基准 RSS 34%–51%）**：Python 3.14 下 `bench_tomllib_mem.py` 五组实测对照如下（百分比经 `calc/18.py` 复算）：标准 `pymalloc` 基线 70 MB；标准 `PYTHONMALLOC=mimalloc` 升至 94 MB（+34.3%），但仅设 `MIMALLOC_PURGE_DELAY=0` 即回落至 72 MB（+2.9%，单靠清零延迟抹掉 22 MB 差额）；无 GIL `3.14t` 默认达 106 MB（+51.4%），设 `MIMALLOC_PURGE_DELAY=0` 回落至 88 MB（+25.7%，余 18 MB 为 32 B 头、四类线程堆与 QSBR 队列）。叠加 `mimalloc` 缩容门限更保守（≤50% 对比 `pymalloc` 75%），核心团队确认该增幅是吞吐换短期 RSS 的取舍，不宜默认清零 `purge_delay`。
+- **现象一（`#135153`：`mimalloc` 延迟归还放大基准 RSS 34%–51%）**：Python 3.14 下 `bench_tomllib_mem.py` 五组实测对照如下（百分比经 `calc/18.py` 复算）：标准 `pymalloc` 基线 70 MB；标准 `PYTHONMALLOC=mimalloc` 升至 94 MB（+34.3%），但仅设 `MIMALLOC_PURGE_DELAY=0` 即回落至 72 MB（+2.9%，单靠清零延迟抹掉 22 MB 差额）；无 GIL `3.14t` 默认达 106 MB（+51.4%），设 `MIMALLOC_PURGE_DELAY=0` 回落至 88 MB（+25.7%，余 18 MB 为 32 B 头、四类线程堆与 QSBR 队列）。叠加 `mimalloc` 缩容搬迁门限更保守（<50% 对比 `pymalloc` ≤75%），核心团队确认该增幅是吞吐换短期 RSS 的取舍，不宜默认清零 `purge_delay`。
 - **现象二（`#148937`：延迟归还反噬 OS RSS 门控，3.14t GC 阈值膨胀 40 倍）**：3.14.0 曾加入“自上次 GC 起 OS RSS 增幅不足 10% 则推迟 GC”的优化。但在 `mimalloc` 延迟归还下，GC 释放后物理页未立即退还导致 OS RSS 停在高位，后续新循环垃圾直接复用缓存空页使 RSS 迟迟不达 +10%，最终将 3.14t 回收阈值等效推迟 40 倍（净增 80,000 对象才全量回收）。社区于 2026 年彻底移除基于 OS RSS 的推迟逻辑，改用未追踪纯元组优化（`gh-142562`）将基准从 2.3 s 压至 0.19 s。另据 [PY-13](./13-gil-free-threading-subinterp.md)，3.15 在 `#144914` 将无 GIL Raw 域一并切至 `mimalloc`，三域现已全面服从延迟归还语义。
 
 ### 5.4 【示意】大促后 RSS 阶梯留存与 `tracemalloc` 盲区算例
@@ -405,7 +405,7 @@ struct _mimalloc_thread_state {
 
 [22] Kumar Aditya (CPython). Issue #144914: Use mimalloc as raw memory allocator in free-threading (2026) [https://github.com/python/cpython/issues/144914](https://github.com/python/cpython/issues/144914)
 
-[23] Donghee Na (CPython). Issue #141770: Name arenas allocated by `mmap` in `_PyMem_ArenaAlloc` for debugging (2025–2026) [https://github.com/python/cpython/issues/141770](https://github.com/python/cpython/issues/141770)
+[23] Roman Donchenko, Donghee Na (CPython). Issue #141770: Name arenas allocated by `mmap` in `_PyMem_ArenaAlloc` for debugging (2025–2026) [https://github.com/python/cpython/issues/141770](https://github.com/python/cpython/issues/141770)
 
 [24] Neil Schemenauer, Tim Peters, Antoine Pitrou (CPython). Issue #135153: Increased memory usage with mimalloc (2025–2026) [https://github.com/python/cpython/issues/135153](https://github.com/python/cpython/issues/135153)
 

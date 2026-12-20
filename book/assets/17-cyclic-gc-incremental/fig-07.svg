@@ -50,8 +50,8 @@
 <text x="473.0" y="251.0" font-size="12.2" fill="#2B2D42">单轮切片仅 ~1.1–1.3 ms（缩三个</text>
 <text x="473.0" y="269.0" font-size="12.2" fill="#2B2D42">数量级）</text>
 <path d="M 691.6 235.9 C 692.1 257.8, 691.2 280.2, 692.1 301.8" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
-<text x="702.0" y="251.0" font-size="12.2" fill="#2B2D42">高：3.14.2 work_to_do &lt; 0 致大</text>
-<text x="702.0" y="269.0" font-size="12.2" fill="#2B2D42">外部载荷积压达 GiB</text>
+<text x="702.0" y="251.0" font-size="12.2" fill="#2B2D42">高：3.14.1+ work_to_do &lt; 0 致</text>
+<text x="702.0" y="269.0" font-size="12.2" fill="#2B2D42">大外部载荷积压达 GiB</text>
 <path d="M 921.3 236.4 C 921.4 257.8, 920.0 280.2, 920.9 302.0" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
 <text x="931.0" y="251.0" font-size="12.2" fill="#2B2D42">强烈建议升级 3.14.5+ 或 3.15.3，</text>
 <text x="931.0" y="269.0" font-size="12.2" fill="#2B2D42">勿停留 3.14.0–3.14.4</text>

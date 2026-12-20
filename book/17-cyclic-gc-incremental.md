@@ -4,13 +4,13 @@
 >
 > 🎯 **这篇文档解决什么问题**：讲清标准构建如何靠 16 B `PyGC_Head` 低位复用与 `O(1)` 额外空间引用减法破环并处理 PEP 442 复活，讲清三代 25% 护栏如何保住线性摊还却留住单次秒级停顿，还原 Python 3.14 增量切片算法及回退根因，拆解无 GIL 构建的双 STW、mimalloc 遍历与 20 万对象预取窗口，并给出三起公开事故复盘、可复算模型与 12 条 Runbook。
 >
-> 使用方式：适合排查线上服务周期性 P99 秒级毛刺、评估 3.14/3.15 升级与 `python3.15t` 停顿边界，以及为 C/Rust 扩展实现无泄漏 GC 协议的工程师。源码锚定 CPython 3.15.3（增量切片对照 `v3.14.0`/`v3.14.2`），公开资料核对于 2026 年 12 月。
+> 使用方式：适合排查线上服务周期性 P99 秒级毛刺、评估 3.14/3.15 升级与 `python3.15t` 停顿边界，以及为 C/Rust 扩展实现无泄漏 GC 协议的工程师。源码锚定 CPython 3.15.3（增量切片对照 `v3.14.0`/`v3.14.1`），公开资料核对于 2026 年 12 月。
 
 ## 导读 · 先给结论
 
 - **结论 1（引用减法与容器头零膨胀）**：CPython 3.15.3 默认循环 GC（`Python/gc.c`）只追踪容器，靠 16 B `PyGC_Head` 双指针低位复用在 `O(1)` 额外空间内完成引用减法与倒序回迁[[1]](https://github.com/python/cpython/blob/v3.15.3/Python/gc.c)[[2]](https://github.com/python/cpython/blob/v3.15.3/Include/internal/pycore_gc.h)。LP64 下无 GIL 构建把 `PyObject` 扩至 32 B，但同步砍掉 16 B `PyGC_Head`，使追踪容器与含预头实例总头维持 32 B / 48 B，仅原子对象净增 16 B[[3]](https://github.com/python/cpython/blob/v3.15.3/Include/internal/pycore_interp_structs.h)。
 - **结论 2（25% 护栏保摊还，不保 P99）**：`gc_select_generation()` 要求 `long_lived_pending >= long_lived_total / 4` 才触发 Gen2 全扫[[1]](https://github.com/python/cpython/blob/v3.15.3/Python/gc.c)[[9]](https://mail.python.org/pipermail/python-dev/2008-June/080579.html)。10 万长至 1,000 万堆的累计访问量因此压低 13.5 倍（渐近 5.0 倍线性摊还），但单次全扫仍按 220 ns/对象停顿约 2.2 秒；Rippling 实测预热后 `gc.collect()` 加 `gc.freeze()` 可将 Gen2 均值从 2,191.2 ms 压至 440.3 ms（降 79.9%）[[26]](https://www.rippling.com/blog/the-garbage-collector-fights-back)。
-- **结论 3（3.14 增量 GC 因负配额早退在 3.14.5 / 3.15 回退）**：Python 3.14.0–3.14.4 的两代增量 GC（`(2000, 10, 0)`）可将 1,000 万堆单次停顿压至 1.10–1.32 ms[[15]](https://github.com/python/cpython/issues/108362)[[16]](https://github.com/python/cpython/blob/v3.14.0/Python/gc.c)。但 3.14.2（`GH-140262`）加入 `work_to_do < 0` 早退后破环滞后从约 1,000 扩至约 4,600 容器，含大外部内存的循环在 `cpython#142516` 复现达 5.42 GiB RSS[[19]](https://github.com/python/cpython/pull/140262)[[20]](https://github.com/python/cpython/issues/142516)。核心团队在 3.14.5（2026 年 5 月）与 3.15 回退三代分代（保留 `threshold0 = 2000`），并提出面向 3.16 的三代增量草案 PEP 848[[22]](https://discuss.python.org/t/reverting-the-incremental-gc-in-python-3-14-and-3-15/107014)[[24]](https://peps.python.org/pep-0848/)。
+- **结论 3（3.14 增量 GC 因负配额早退在 3.14.5 / 3.15 回退）**：Python 3.14.0–3.14.4 的两代增量 GC（`(2000, 10, 0)`）可将 1,000 万堆单次停顿压至 1.10–1.32 ms[[15]](https://github.com/python/cpython/issues/108362)[[16]](https://github.com/python/cpython/blob/v3.14.0/Python/gc.c)。但 3.14.1（`GH-140262` / 回移 PR `#140447`）加入 `work_to_do < 0` 早退后，`cpython#142001` 复现中的首次破环滞后从 3.14.0 的约 1,000 次迭代扩至 3.14.1+ 的约 4,600 次迭代，含大外部内存的循环在 `cpython#142516` 纯 Python 复现中达 5.42 GiB RSS[[19]](https://github.com/python/cpython/pull/140262)[[20]](https://github.com/python/cpython/issues/142516)。核心团队在 3.14.5（2026 年 5 月）与 3.15 回退三代分代（保留 `threshold0 = 2000`），并提出面向 3.16 的三代增量草案 PEP 848[[22]](https://discuss.python.org/t/reverting-the-incremental-gc-in-python-3-14-and-3-15/107014)[[24]](https://peps.python.org/pep-0848/)。
 - **结论 4（无 GIL 靠双 STW 与 256 槽预取换并发安全）**：`Python/gc_free_threading.c` 废除分代链表，由 `mimalloc` 遍历全堆与遗弃段，并拆成两段 STW 把弱引用回调与 `tp_finalize` 放回并行世界防死锁；当 `long_lived_total > 200000` 时启用 256 槽 `PREFETCH_T1` 缓冲，大随机堆全扫提速 20%–40%[[4]](https://github.com/python/cpython/blob/v3.15.3/Python/gc_free_threading.c)[[6]](https://github.com/python/cpython/blob/v3.15.3/InternalDocs/garbage_collector.md)。
 - **结论 5（扩展漏报 `tp_traverse` 制造永久盲区）**：C 堆类型（`PyType_FromSpec`）或 PyO3 Rust 结构体只要遗漏 `Py_TPFLAGS_HAVE_GC` 或某字段的 `tp_traverse`（如 `pydantic#5136`、`#13621`），残余 `gc_refs` 便永不归零，手动 `gc.collect()` 也无力回收[[8]](https://docs.python.org/3/c-api/gcsupport.html)[[28]](https://github.com/pydantic/pydantic/issues/5136)[[29]](https://github.com/pydantic/pydantic/issues/13621)。
 
@@ -198,7 +198,7 @@ assess_work_to_do(GCState *gcstate)
     intptr_t scale_factor = gcstate->old[0].threshold;  // 默认 10
     if (scale_factor < 2) scale_factor = 2;
     intptr_t new_objects = gcstate->young.count;        // 约 2000
-    intptr_t max_heap_fraction = new_objects * 3 / 2;   // v3.14.2 调为 new_objects * 2
+    intptr_t max_heap_fraction = new_objects * 3 / 2;   // v3.14.1+ 调为 new_objects * 2
     intptr_t heap_fraction = gcstate->heap_size / SCAN_RATE_DIVISOR / scale_factor;
     if (heap_fraction > max_heap_fraction) heap_fraction = max_heap_fraction;
     gcstate->young.count = 0;
@@ -208,21 +208,21 @@ assess_work_to_do(GCState *gcstate)
 
 4. **局部闭环切片与翻转**：把 `young` 与从 `not_visited` 抽取并经 `expand_region_transitively_reachable()` 补全闭包的切片并入临时链表做局部回收，存活者归入 `visited`；待 `not_visited` 抽空时经 `completed_scavenge()` 翻转两空间角色并重回 `GC_PHASE_MARK`[[16]](https://github.com/python/cpython/blob/v3.14.0/Python/gc.c)。
 
-按 `calc/17.py` 对 1,000 万堆（`new_objects = 2,000`）测算：名义 1% 切片 100,000 个对象受上限截断为 3,000（3.14.0）或 4,000（3.14.2）个老对象，加上 `young` 单次仅扫 5,000–6,000 个对象，按 220 ns/对象单次停顿仅 1.10–1.32 ms，较 2,200 ms 全扫降三个数量级。
+按 `calc/17.py` 对 1,000 万堆（`new_objects = 2,000`）测算：名义 1% 切片 100,000 个对象受上限截断为 3,000（3.14.0）或 4,000（3.14.1+）个老对象，加上 `young` 单次仅扫 5,000–6,000 个对象，按 220 ns/对象单次停顿仅 1.10–1.32 ms，较 2,200 ms 全扫降三个数量级。
 
 ### 2.4 为什么 3.14.5 与 3.15 紧急回退：负配额早退与 3.16 PEP 848 路线
 
-停顿压缩的代价很快在生产容器中反噬：对象一旦逃逸进 `not_visited`，在 1,000 万堆上需等 2,500–3,334 轮增量才被扫到；更具杀伤力的是 Python 3.14.2 为修 `GH-139951` 性能回归合入的 `GH-140262` 早退守卫[[19]](https://github.com/python/cpython/pull/140262)：
+停顿压缩的代价很快在生产容器中反噬：对象一旦逃逸进 `not_visited`，在 1,000 万堆上需等 2,500–3,334 轮增量才被扫到；更具杀伤力的是 Python 3.14.1 为修 `GH-139951` 性能回归经回移 PR `#140447` 合入的 `GH-140262` 早退守卫[[19]](https://github.com/python/cpython/pull/140262)：
 
 ![3.14 增量 GC 切片压缩停顿却因负配额放大 RSS](assets/17-cyclic-gc-incremental/fig-05.svg)
 
 ```c
-// Python/gc.c (CPython v3.14.2 增量早退路径)
+// Python/gc.c (CPython v3.14.1+ 增量早退路径)
 gcstate->work_to_do += assess_work_to_do(gcstate);
 if (gcstate->work_to_do < 0) return;
 ```
 
-当 `GC_PHASE_MARK` 标记大量根可达对象将 `work_to_do` 扣成深负值后，连续多轮 `young` 达阈值都会直接早退，导致破环滞后从 3.14.1 的约 1,000 容器拉长至约 4,600 容器（`cpython#142001`）[[21]](https://github.com/python/cpython/pull/142001)。由于 GC 不计外部 C 字节，含 800 KiB `ssl.SSLContext` 或 512 KiB `bytes` 缓冲的小循环在生产堆出数 GiB RSS（`cpython#142516` 纯 Python 复现达 5.42 GiB）[[20]](https://github.com/python/cpython/issues/142516)。
+当 `GC_PHASE_MARK` 标记大量根可达对象将 `work_to_do` 扣成深负值后，连续多轮 `young` 达阈值都会直接早退，使 `cpython#142001` 复现中的首次破环滞后从 3.14.0 的约 1,000 次循环迭代拉长至 3.14.1+ 的约 4,600 次迭代[[21]](https://github.com/python/cpython/pull/142001)。由于 GC 不计外部 C 字节，含 800 KiB `ssl.SSLContext` 或 512 KiB `bytes` 缓冲的小循环在生产堆出数 GiB RSS（`cpython#142516` 纯 Python 复现达 5.42 GiB）[[20]](https://github.com/python/cpython/issues/142516)。
 
 2026 年 4 月 16 日，发布经理 Hugo van Kemenade 在 Discourse `#107014` 公布核心团队与指导委员会决议：在提前发布的 Python 3.14.5（2026 年 5 月 10 日）与 Python 3.15 中彻底回退增量 GC，经 `gh-148726` 恢复三代分代并拒绝保留双 GC 启动开关[[17]](https://docs.python.org/3/whatsnew/3.14.html)[[18]](https://docs.python.org/3/whatsnew/3.15.html)[[22]](https://discuss.python.org/t/reverting-the-incremental-gc-in-python-3-14-and-3-15/107014)[[23]](https://github.com/python/cpython/issues/148726)。作为后续演进，Mark Shannon 于 2026 年 9 月 16 日提出面向 Python 3.16 的草案 PEP 848（Generational Incremental Garbage Collection）：恢复三代结构并交替执行"幼年代回收"与"老年代增量切片"，将小应用额外内存上限默认封顶在 24 MiB，宣称可获最高百倍停顿缩减与 3%–5% `pyperformance` 提速，并保留回退传统三代的选项[[24]](https://peps.python.org/pep-0848/)。
 
@@ -243,7 +243,7 @@ if (gcstate->work_to_do < 0) return;
 ![无 GIL 两段 STW 把终结器放回并行世界防死锁](assets/17-cyclic-gc-incremental/fig-06.svg)
 
 - **STW #1（归并与不可达推导）**：调用 `_PyEval_StopTheWorld()` 暂停全部工作线程。先合并每线程类型计数、BRC 延迟合并队列（`merge_queued_objects`），推进 QSBR 写序号（`_Py_qsbr_advance`）并执行延迟释放（见 [PY-14](./14-brc-qsbr-critical-sections.md)）。若未启用 `gc.freeze()`，先运行 `gc_mark_alive_from_roots()` 给根可达对象置 `_PyGC_BITS_ALIVE`。随后 `deduce_unreachable_heap()` 跳过已标活与冻结对象，暂时复用 8 字节 `ob_tid` 充当 `gc_refs` 扣减内部边，扫描各线程栈帧补加延迟栈引用（遇 `GH-129236` 空栈帧则保守跳过延迟对象），经 `mark_heap_visitor` 传递清除可达对象的 `UNREACHABLE` 位；`scan_heap_visitor` 中对存活对象调 `gc_restore_tid()` 从所属 `mi_segment_t->thread_id` 恢复线程 ID（遗弃段转为合并态），对不可达对象关闭延迟计数、加 1 保活并以 `ob_tid` 串成单向工作链表，最后调用 `find_weakref_callbacks()` 并 `_PyEval_StartTheWorld()` 恢复并发。
-- **并行窗口 #1（安全回调与终结）**：在并行世界释放归并期零计数非 GC 对象，依次运行 `call_weakref_callbacks()` 与 `finalize_garbage()`，终结器拿锁绝不死锁。
+- **并行窗口 #1（安全回调与终结）**：在并行世界释放归并期零计数非 GC 对象，依次运行 `call_weakref_callbacks()` 与 `finalize_garbage()`，避免终结器申请被 STW 暂停线程所持有的锁而引发死锁（同线程锁重入仍需按 PY-16 规避）。
 - **STW #2（复活复检与清理）**：第二次 `_PyEval_StopTheWorld()`。因 `ob_tid` 正被工作链表占用，`handle_resurrected_objects()` 转而复用 4 字节 `ob_ref_local` 重算差值（扣除保活的 1 个引用，超 `INT32_MAX` 则永生化），剥离复活者；随后清空全线程 freelist（`_PyGC_ClearAllFreeLists`）、调用 `clear_weakrefs()`、更新 `long_lived_total`，最后第二次恢复世界。
 - **并行窗口 #2（破环销毁）**：恢复并行后调用 `delete_garbage()` 执行 `tp_clear` 并归还工作链表强引用，再处理遗留 `tp_del` 进 `gc.garbage`。
 
@@ -284,7 +284,7 @@ mark_args.use_prefetch = interp->gc.long_lived_total > 200000;
 | 分代与阈值 | 3 代 `(700, 10, 10)` | 2 代 `(2000, 10, 0)` | 3 代 `(2000, 10, 10)` | 无分代（2000 + 25%） |
 | 字典追踪 | 懒追踪 + Gen2 裁剪 | 恒追踪（`GH-127010`） | 恒追踪（`GH-127010`） | 恒追踪（`GH-127010`） |
 | 1,000 万堆停顿 | Gen2 全扫 ~2,200 ms | 单轮切片 ~1.10–1.32 ms | Gen2 全扫 ~2,200 ms | 双 STW 全堆（>20 万开预取） |
-| 大外部载荷 RSS 风险 | 低（满代及时清） | 高（3.14.2 滞后 ~4,600 容器） | 低（满代及时清 + 清 freelist） | 中（25% 门控 + 512 缓冲） |
+| 大外部载荷 RSS 风险 | 低（满代及时清） | 高（3.14.1+ 滞后 ~4,600 次迭代） | 低（满代及时清 + 清 freelist） | 中（25% 门控 + 512 缓冲） |
 | 选型建议 | 升 3.15.3 或配 `gc.freeze()` | 尽快升 3.14.5+ / 3.15.3 | 生产默认基线，大堆加冻结 | 仅多核共享堆，控容器基数 |
 
 停留在 Python 3.14.0–3.14.4 属于最不利生态位：既背负已被官方撤回的 `cpython#142516` 积压风险，又错失后续修复；升至 3.14.5+ 或 3.15.3 既恢复稳态 RSS，又保留 `threshold0 = 2000` 与 Tachyon / `gc.callbacks` 新能力[[17]](https://docs.python.org/3/whatsnew/3.14.html)[[18]](https://docs.python.org/3/whatsnew/3.15.html)。
@@ -321,7 +321,7 @@ mark_args.use_prefetch = interp->gc.long_lived_total > 200000;
 
 - **时间与组织**：2025 年 12 月起多位社区开发者在 `python/cpython#142516` 报告生产容器 OOM，经 Neil Schemenauer、Sergey Miryanov、Hugo van Kemenade 与指导委员会联合定位，于 2026 年 4 月 16 日在 Discourse `#107014` 决定在 Python 3.14.5（5 月 10 日提前发布）与 3.15 紧急回退增量 GC[[20]](https://github.com/python/cpython/issues/142516)[[22]](https://discuss.python.org/t/reverting-the-incremental-gc-in-python-3-14-and-3-15/107014)[[23]](https://github.com/python/cpython/issues/148726)。
 - **线上现象**：多支团队把 Kubernetes 上的 FastAPI / ASGI 服务（调用 `httpx.AsyncClient`、MSAL / `requests` 或 Prometheus `push_to_gateway`）从 3.13 升至 3.14.0–3.14.2 后，RSS 单调攀升并反复触发容器 OOM，且从 `3.14.0-slim` 升至 `3.14.2-slim` 后涨势明显加剧。
-- **根因与量化**：`memray` 初指 `ssl.SSLContext.load_verify_locations`，Neil Schemenauer 随后分离出本质原因：`httpx` 的 `Response -> BoundAsyncStream -> Response` 仅占极少数容器，却挂着约 800 KiB 外部 C 内存的 `ssl.SSLContext`；手动破环或显式 `gc.collect()` 内存立平。叠加 3.14.2 合入 `GH-140262` 引入 `work_to_do < 0` 早退，破环滞后从约 1,000 容器拉长至约 4,600 容器（`cpython#142001`）[[19]](https://github.com/python/cpython/pull/140262)[[21]](https://github.com/python/cpython/pull/142001)。按 `calc/17.py` 推算（每环 8 容器），单 800 KiB `SSLContext` 积压即从 97.7 MiB（125 环）放大至 449.2 MiB（575 环）。2026 年 3 月 Sergey Miryanov 构造无 `ssl` 的纯 Python 复现（循环 16,000 次生成挂 512 KiB `bytes` 的自引用 `Cell`），在 3.14 上 RSS 涨至 5,687,720.0 kB（5.42 GiB，约 11,109 环滞留）[[20]](https://github.com/python/cpython/issues/142516)。升级回退后的 3.14.5 RC，生产服务内存立即恢复平稳。
+- **根因与量化**：`memray` 初指 `ssl.SSLContext.load_verify_locations`，Neil Schemenauer 随后分离出本质原因：`httpx` 的 `Response -> BoundAsyncStream -> Response` 仅占极少数容器，却挂着约 800 KiB 外部 C 内存的 `ssl.SSLContext`；手动破环或显式 `gc.collect()` 内存立平。叠加 3.14.1 合入 `GH-140262`（PR `#140447` 回移，令从 `3.14.0-slim` 升至 `3.14.2-slim` 时恶化明显）引入 `work_to_do < 0` 早退，`cpython#142001` 的 `ssl_context_size.py` 复现中首次破环滞后从 3.14.0 的约 1,000 次迭代拉长至 3.14.1+ 的 4,600 次迭代[[19]](https://github.com/python/cpython/pull/140262)[[21]](https://github.com/python/cpython/pull/142001)（按 `calc/17.py` 假定每环 8 容器估算 1,000 vs 4,600 容器滞后，则单 800 KiB `SSLContext` 积压由 97.7 MiB / 125 环放大至 449.2 MiB / 575 环；而单迭代即建 1 环的最小脚本在 3.14.1+ 上更可推高至数 GiB）。2026 年 3 月 Sergey Miryanov 构造无 `ssl` 的纯 Python 复现（循环 16,000 次生成挂 512 KiB `bytes` 的自引用 `Cell`），在 3.14 上 RSS 涨至 5,687,720.0 kB（5.42 GiB，约 11,109 环滞留）[[20]](https://github.com/python/cpython/issues/142516)。升级回退后的 3.14.5 RC，生产服务内存立即恢复平稳。
 
 ### 5.3 【公开事故】Pydantic（`pydantic-core` / PyO3）跨边界遗漏 `tp_traverse` 导致循环泄漏与两度复发（2023–2026 年）
 
@@ -330,7 +330,7 @@ mark_args.use_prefetch = interp->gc.long_lived_total > 200000;
 
 ![扩展遗漏 tp_traverse 会让跨界循环对 GC 隐身](assets/17-cyclic-gc-incremental/fig-09.svg)
 
-- **根因与修复**：Python 类通过 `__pydantic_serializer__` / `__pydantic_validator__` 持有 Rust 侧 `SchemaSerializer` / `SchemaValidator`，后者又持指回类或回调的 `Py<PyAny>` 构成跨边界环。首案未实现 PyO3 `__traverse__`（`tp_traverse`），2026 年两案则在新字段 `GeneralFieldsSerializer` 与 `ValidationError` 漏入遍历树，导致 `subtract_refs()` 少减边、`gc_refs` 恒大于 0。PyO3 维护者 David Hewitt 明确指出：不可变 Rust 结构体无需 `__clear__`，只要完整实现 `__traverse__`，GC 即可借助环上的 Python 类执行 `tp_clear` 破环[[28]](https://github.com/pydantic/pydantic/issues/5136)；两度复发则证明须把 `WeakValueDictionary` + `gc.collect()` 纳入 CI 回归门禁[[29]](https://github.com/pydantic/pydantic/issues/13621)。
+- **根因与修复**：Python 类通过 `__pydantic_serializer__` / `__pydantic_validator__` 持有 Rust 侧 `SchemaSerializer` / `SchemaValidator`，后者又持指回类或回调的 `Py<PyAny>` 构成跨边界环。首案未实现 PyO3 `__traverse__`（`tp_traverse`），2026 年两案则分别在 `SerField`（`serialization_exclude_if`）、`EnumSerializer`（`class`）、`EnumValidator`（`lookup`）与 `ValidationError` 漏入遍历树，导致 `subtract_refs()` 少减边、`gc_refs` 恒大于 0。PyO3 维护者 David Hewitt 明确指出：不可变 Rust 结构体无需 `__clear__`，只要完整实现 `__traverse__`，GC 即可借助环上的 Python 类执行 `tp_clear` 破环[[28]](https://github.com/pydantic/pydantic/issues/5136)；两度复发则证明须把 `WeakValueDictionary` + `gc.collect()` 纳入 CI 回归门禁[[29]](https://github.com/pydantic/pydantic/issues/13621)。
 
 ### 5.4 【示意】4 核 4 GiB 在线服务在默认 Gen2、`gc.freeze()` 与盲目 `gc.disable()` 间的容量对照
 
@@ -437,7 +437,7 @@ mark_args.use_prefetch = interp->gc.long_lived_total > 200000;
 
 [28] David Montague, Adrian Garcia Badaracco, David Hewitt (Pydantic). Issue #5136: Memory leak in v2 / `pydantic-core` missing `__traverse__` (2023) [https://github.com/pydantic/pydantic/issues/5136](https://github.com/pydantic/pydantic/issues/5136)
 
-[29] Pydantic Contributors. Issue #13621 (and #14237): Memory leak — transient models / `ValidationError` missing GC traversal in `pydantic-core` (2026) [https://github.com/pydantic/pydantic/issues/13621](https://github.com/pydantic/pydantic/issues/13621)
+[29] Pydantic Contributors. Issue #13621 (and #14237): Memory leak — transient models (`SerField`/`Enum`) & `ValidationError` missing GC traversal in `pydantic-core` (2026) [https://github.com/pydantic/pydantic/issues/13621](https://github.com/pydantic/pydantic/issues/13621)
 
 [30] Victor Stinner. CPython Issue #87138 (bpo-42972): Heap types (`PyType_FromSpec`) must fully implement the GC protocol (2021–2022) [https://github.com/python/cpython/issues/87138](https://github.com/python/cpython/issues/87138)
 

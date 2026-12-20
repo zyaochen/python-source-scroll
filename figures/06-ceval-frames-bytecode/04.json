@@ -41,7 +41,7 @@
       "replicas": [
         {
           "label": "PyFrameObject",
-          "role": "280 B / FT 296 B",
+          "role": "280 B (标准/FT 同尺寸)",
           "icon": "clock",
           "tone": "amber",
           "commit_idx": 4,

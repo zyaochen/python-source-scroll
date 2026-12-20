@@ -42,7 +42,7 @@
   "branches": [
     {
       "title": "免元类扩展路径（PEP 487 + 560）",
-      "detail": "90% 场景改用 __init_subclass__ 与 __set_name__，彻底回避多继承元类冲突",
+      "detail": "多数常规场景改用 __init_subclass__ 与 __set_name__，避免引入不必要的多继承元类冲突",
       "tone": "green"
     },
     {

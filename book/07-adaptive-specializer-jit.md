@@ -2,16 +2,16 @@
 
 > **一句话**：CPython 3.15 将字节码加速拆为两道前后衔接的引擎——默认开启的 PEP 659 自适应特化器原地改写热指令并用指数退避隔离多态抖动；实验性 Tier 2 在热循环录制真实执行路径、经抽象解释与三槽栈顶寄存器缓存优化为微操作，再由 PEP 744 Copy-and-Patch 编译器把预编译机器码模板拼进只读可执行页。
 >
-> 🎯 **这篇文档解决什么问题**：讲清 `Python/specialize.c` 的 Quickening、`CACHE` 槽布局、`tp_version_tag` 守卫与 53 次冷却加质数退避如何划定特化盈亏线，讲清 `Python/optimizer.c` 与 `Python/optimizer_analysis.c` 如何在 3.15 转向 `TRACE_RECORD` 真实追踪并用 256 位布隆过滤器维护依赖失效，讲清 `Python/jit.c` 零运行期 LLVM 依赖的页布局与 16 KiB 页对齐内存税、2026 年 12 月 PEP 836 撤回后的走向，并给出五类执行引擎选型矩阵、三起公开事故复盘与 12 条 Runbook 检查项。
+> 🎯 **这篇文档解决什么问题**：讲清 `Python/specialize.c` 的 Quickening、`CACHE` 槽布局、`tp_version_tag` 守卫与 53 次冷却加质数退避如何划定特化盈亏线，讲清 `Python/optimizer.c` 与 `Python/optimizer_analysis.c` 如何在 3.15 转向 `TRACE_RECORD` 真实追踪并用 256 位布隆过滤器维护依赖失效，讲清 `Python/jit.c` 零运行期 LLVM 依赖的页布局与 16 KiB 页对齐内存税、2026 年 10 月 PEP 836 撤回与 12 月指导委员会拟移出主线后的走向，并给出五类执行引擎选型矩阵、三起公开事故复盘与 12 条 Runbook 检查项。
 >
 > 使用方式：适合排查纯 Python 计算热点、诊断多态调用点与元编程性能退化、评估启用 `PYTHON_JIT=1` 或迁往 PyPy / CinderX / 原生扩展的工程师。文中源码锚定 CPython 3.15.3，公开资料核对于 2026 年 12 月。
 
 ## 导读 · 先给结论
 
-- **结论 1（PEP 659 靠内联缓存与指数退避控住成本）**：CPython 3.15.3 为 22 个操作码预留内联 `CACHE` 槽（18 个自适应家族共 90 条特化指令 + 4 条 `0x5555` 分支历史指令）[[1]](https://peps.python.org/pep-0659/)[[3]](https://github.com/python/cpython/blob/v3.15.3/Python/specialize.c)[[4]](https://github.com/python/cpython/blob/v3.15.3/Include/internal/pycore_code.h)。热指令第 2 次执行触发特化（`ADAPTIVE_WARMUP_VALUE = 1`），命中零计数写回；守卫失效经 53 次冷却（`ADAPTIVE_COOLDOWN_VALUE = 52`）再重特化，失败按 2 → 7 → 31 → 127 → 509 → 2,053 → 8,191 质数阶退避[[5]](https://github.com/python/cpython/blob/v3.15.3/Include/internal/pycore_backoff.h)。
+- **结论 1（PEP 659 靠内联缓存与指数退避控住成本）**：CPython 3.15.3 为 22 个操作码预留内联 `CACHE` 槽（18 个自适应家族共 91 条特化指令，含 90 条 `129..218` 含参特化码与无参 `BINARY_OP_INPLACE_ADD_UNICODE = 3`，外加 4 条 `0x5555` 分支历史指令）[[1]](https://peps.python.org/pep-0659/)[[3]](https://github.com/python/cpython/blob/v3.15.3/Python/specialize.c)[[4]](https://github.com/python/cpython/blob/v3.15.3/Include/internal/pycore_code.h)。热指令第 2 次执行触发特化（`ADAPTIVE_WARMUP_VALUE = 1`），命中零计数写回；守卫失效经 53 次冷却（`ADAPTIVE_COOLDOWN_VALUE = 52`）再重特化，失败按 2 → 7 → 31 → 127 → 509 → 2,053 → 8,191 质数阶退避[[5]](https://github.com/python/cpython/blob/v3.15.3/Include/internal/pycore_backoff.h)。
 - **结论 2（单指令特化存在版本熔断与跨指令天花板）**：属性与方法特化依赖 `tp_version_tag`（`MAX_VERSIONS_PER_CLASS = 1000`，全局静态上限 `_Py_MAX_GLOBAL_TYPE_VERSION_TAG = 131071`）[[6]](https://github.com/python/cpython/blob/v3.15.3/Objects/typeobject.c)。虽在 Python 3.11 带来 10%–60% 提速（几何平均约 1.25x）[[2]](https://docs.python.org/3/whatsnew/3.11.html)，但单字节码视野无法消除相邻指令间的重复守卫、临时引用计数与栈搬运。
 - **结论 3（Tier 2 在 3.15 升级为真实路径录制与三槽寄存器缓存）**：Python 3.15 用 `TRACE_RECORD` 真实录制替代 3.14 静态投影[[12]](https://github.com/python/cpython/blob/v3.15.3/InternalDocs/jit.md)[[19]](https://docs.python.org/3/whatsnew/3.15.html)。回边 4,001 次或函数入口 8,191 次触发追踪，单迹预算 `FITNESS_INITIAL = 2500`（上限 `UOP_MAX_TRACE_LENGTH = 2510`）、内联深上限 16、侧退出链深上限 4[[8]](https://github.com/python/cpython/blob/v3.15.3/Python/optimizer.c)[[10]](https://github.com/python/cpython/blob/v3.15.3/Include/internal/pycore_optimizer.h)。抽象解释器在 655 条基础微操作上做类型传播与唯一引用就地算术，经 `stack_allocate()` 叠加 3 槽栈顶缓存（扩至 1,663 条变体），以 256 位（`k = 6`）布隆过滤器追踪依赖失效[[9]](https://github.com/python/cpython/blob/v3.15.3/Python/optimizer_analysis.c)。
-- **结论 4（Copy-and-Patch JIT 在 3.15 提速 7%–12%，但 3.16 将暂退主线）**：`Python/jit.c` 借构建期 LLVM 21 生成的模板在运行期零依赖拼装可执行页（上限 `PY_MAX_JIT_CODE_SIZE = 1 MiB - 1`）并切为 W^X[[13]](https://github.com/python/cpython/blob/v3.15.3/Python/jit.c)[[14]](https://peps.python.org/pep-0744/)。Python 3.15 官方 `pyperformance` 几何平均提速达 x86-64 Linux 7%–8%、AArch64 macOS 11%–12%（区间 -15% 至 >+100%），伴随约 10%–20% 内存代价且互斥 Free-Threading[[18]](https://docs.python.org/3/whatsnew/3.14.html)[[19]](https://docs.python.org/3/whatsnew/3.15.html)。2026 年 10 月 PEP 836 撤回后，指导委员会于 12 月通知从 `main`（3.16）移出实验性 JIT，3.13–3.15 保留可选并继续修补[[20]](https://peps.python.org/pep-0836/)[[21]](https://discuss.python.org/t/pep-836-jit-go-brrr-the-path-to-a-supported-jit-compiler-for-cpython/108010)。
+- **结论 4（Copy-and-Patch JIT 在 3.15 提速 7%–12%，但 3.16 将暂退主线）**：`Python/jit.c` 借构建期 LLVM 21 生成的模板在运行期零依赖拼装可执行页（上限 `PY_MAX_JIT_CODE_SIZE = 1 MiB - 1`）并切为 W^X[[13]](https://github.com/python/cpython/blob/v3.15.3/Python/jit.c)[[14]](https://peps.python.org/pep-0744/)。Python 3.15 官方 `pyperformance` 几何平均提速达 x86-64 Linux 7%–8%、AArch64 macOS 11%–12%（区间 -15% 至 >+100%），伴随约 10%–20% 内存代价且互斥 Free-Threading[[18]](https://docs.python.org/3/whatsnew/3.14.html)[[19]](https://docs.python.org/3/whatsnew/3.15.html)。2026 年 10 月 PEP 836 撤回后，指导委员会于 12 月通知从 `main`（3.16）移出实验性 JIT，3.13–3.15 保留可选并继续修补[[20]](https://peps.python.org/pep-0836/)[[21]](https://discuss.python.org/t/an-announcement-from-the-steering-council-regarding-the-jit-project/107638/45)。
 - **结论 5（真实故障集中在版本失效、页对齐税与特化盲区）**：元类修改未联动失效子类 `tp_version_tag` 曾致 SymPy 非确定性报错（`cpython#94822`）[[27]](https://github.com/python/cpython/issues/94822)；页粒度 `mmap` 在 16 KiB 页 macOS 上造成 71.0% 填充浪费并推高 M1 RSS 至约 80%（`cpython#116017`/`#119730`）[[28]](https://github.com/python/cpython/issues/116017)[[29]](https://github.com/python/cpython/issues/119730)；全局字符串 `+=` 落入特化盲区引发约 100 倍退化（`cpython#99862`）[[30]](https://github.com/python/cpython/issues/99862)。
 
 本篇沿全书四维展开：结构维度拆解 `CACHE` 槽、24 B 微操作、256 位布隆数组与六段可执行页；时序维度追踪热身 → 特化 → 53 次冷却 → 质数退避，以及 `TRACE_RECORD` 录制与侧退出链；成本维度用 `calc/07.py` 量化命中率盈亏线、布隆误报率、4 KiB / 16 KiB 页浪费率与多态引擎算例；演进维度串联 3.10 至 PEP 836 撤回并对照 PyPy / CinderX / Pyston，收口于三起公开事故与 12 条 Runbook。
@@ -82,15 +82,15 @@ typedef struct {
 
 ![内联缓存紧贴字节码排布消除重复查表](assets/07-adaptive-specializer-jit/fig-02.svg)
 
-按 `calc/07.py` 汇总 22 个带缓存操作码的槽位与指令总长（`Include/opcode_ids.h` `MIN_SPECIALIZED_OPCODE = 129` 至 `MIN_INSTRUMENTED_OPCODE = 233` 共 90 条特化指令）：
+按 `calc/07.py` 汇总 22 个带缓存操作码的槽位与指令总长（`Include/opcode_ids.h` `MIN_SPECIALIZED_OPCODE = 129` 至 `MIN_INSTRUMENTED_OPCODE = 233` 共 90 条含参特化指令，另加无参 `BINARY_OP_INPLACE_ADD_UNICODE = 3` 合计 91 条）：
 
 | 操作码家族（`pycore_opcode_metadata.h`） | 缓存码元 | 缓存字节 | 指令总长 | 特化变体数 | 典型特化指令 |
 |---|---|---|---|---|---|
 | `LOAD_ATTR` | 9 | 18 B | 20 B | 13 | `LOAD_ATTR_INSTANCE_VALUE`、`LOAD_ATTR_SLOT` |
-| `BINARY_OP` | 5 | 10 B | 12 B | 15 | `BINARY_OP_ADD_INT`、`BINARY_OP_INPLACE_ADD_UNICODE` |
+| `BINARY_OP` | 5 | 10 B | 12 B | 16（含无参 1 条） | `BINARY_OP_ADD_INT`、`BINARY_OP_INPLACE_ADD_UNICODE` |
 | `LOAD_GLOBAL` / `STORE_ATTR` | 4 | 8 B | 10 B | 2 / 3 | `LOAD_GLOBAL_MODULE`、`STORE_ATTR_INSTANCE_VALUE` |
-| `CALL` / `CALL_KW` / `TO_BOOL` | 3 | 6 B | 8 B | 21 / 3 / 6 | `CALL_PY_EXACT_ARGS`、`CALL_ALLOC_AND_ENTER_INIT` |
-| `FOR_ITER` / `COMPARE_OP` 等 11 项 | 1 | 2 B | 4 B | 27（合计） | `FOR_ITER_LIST`、`FOR_ITER_RANGE`、`JUMP_BACKWARD_JIT` |
+| `CALL` / `CALL_KW` / `TO_BOOL` | 3 | 6 B | 8 B | 20 / 3 / 6 | `CALL_PY_EXACT_ARGS`、`CALL_ALLOC_AND_ENTER_INIT` |
+| `FOR_ITER` / `COMPARE_OP` 等 11 项 | 1 | 2 B | 4 B | 28（合计） | `FOR_ITER_LIST`、`FOR_ITER_RANGE`、`JUMP_BACKWARD_JIT` |
 | `POP_JUMP_IF_*`（4 条分支） | 1 | 2 B | 4 B | 0（历史位） | `0x5555` 移位寄存器追踪近 16 次分支方向 |
 
 序列化至 `.pyc` 时缓存槽保持全零，加载后再由 `_PyCode_Quicken()` 重置[[7]](https://github.com/python/cpython/blob/v3.15.3/InternalDocs/interpreter.md)。以 `dis.dis(dist_sq, adaptive=True, show_caches=True)` 观察 `return p.x * p.x + p.y * p.y` 的真实原地改写（采自 Python 3.14.7，槽位布局与 3.15.3 一致；3.14.7 的 `BACKOFF_BITS = 4` 故热身/冷却编码为 17 与 832，3.15.3 缩为 3 位扩出 13 位计数，对应 9 与 416）：
@@ -301,7 +301,7 @@ typedef _Py_CODEUNIT *(*jit_func)(
 | Python 3.13（PEP 744） | 2024-10 | 首次合入实验性 JIT（需 `--enable-experimental-jit`）[[14]](https://peps.python.org/pep-0744/)[[17]](https://docs.python.org/3/whatsnew/3.13.html) | 速度与特化解释器大致持平；内存增约 10%–20%（ARM64 居上沿） |
 | Python 3.14 | 2025-10 | macOS/Windows 官方包自带关闭态 JIT（`PYTHON_JIT=1` 开启），新增 `sys._jit`[[18]](https://docs.python.org/3/whatsnew/3.14.html) | 介于 -10% 退化至 +20% 提速；不支持无 GIL 构建，缺原生栈展开 |
 | Python 3.15（3.15.3 基线） | 2026-10 | LLVM 21、`TRACE_RECORD` 真实追踪、3 槽寄存器缓存、唯一引用就地算术与 GDB 展开[[19]](https://docs.python.org/3/whatsnew/3.15.html) | Linux x86-64 +7%–8%、macOS AArch64 +11%–12%（区间 -15% 至 >+100%）；PEP 836 实测 `jones 1.126x / sulaco 1.073x / ripley 1.069x`[[20]](https://peps.python.org/pep-0836/) |
-| PEP 836 撤回与主线移出 | 2026-06 至 2026-12 | 6 月指导委员会冻结新特性限期 6 个月过标准 PEP；7 月提 PEP 836（定 3.17 达 20% + 无 GIL 兼容门槛），10 月 19 日作者因精力不足撤回，12 月 15 日指导委员会通知从 `main`（3.16）移出[[20]](https://peps.python.org/pep-0836/)[[21]](https://discuss.python.org/t/pep-836-jit-go-brrr-the-path-to-a-supported-jit-compiler-for-cpython/108010) | 3.13–3.15 已发布分支保留并继续修补；Tier 1 字节码 DSL 留存 `main`；未来 JIT 在独立分支孵化后再走 PEP |
+| PEP 836 撤回与主线移出 | 2026-06 至 2026-12 | 6 月指导委员会冻结新特性限期 6 个月过标准 PEP；7 月提 PEP 836（定 3.17 达 20% + 无 GIL 兼容门槛），10 月 19 日作者因精力不足撤回，12 月 15 日指导委员会通知从 `main`（3.16）移出[[20]](https://peps.python.org/pep-0836/)[[21]](https://discuss.python.org/t/an-announcement-from-the-steering-council-regarding-the-jit-project/107638/45) | 3.13–3.15 已发布分支保留并继续修补；Tier 1 字节码 DSL 留存 `main`；未来 JIT 在独立分支孵化后再走 PEP |
 
 这段 2026 年底的治理结论直接约束工程选型：`PYTHON_JIT=1` 在 Python 3.15 上可为纯 Python 循环带来可观灰度收益，但不构成通往 3.16 的默认承诺，且与 PEP 703 Free-Threading 互斥。
 
@@ -390,7 +390,7 @@ typedef _Py_CODEUNIT *(*jit_func)(
 - [ ] **按页粒度监控 `cpython:jit` 匿名页 RSS**：在 Linux 定期查 `grep -A 15 "cpython:jit" /proc/<PID>/smaps` 并核对 `getconf PAGESIZE`[[13]](https://github.com/python/cpython/blob/v3.15.3/Python/jit.c)；开启 JIT 时容器 `memory.max` 至少多留 25% 余量，16 KiB 页 ARM64 实例上 `cpython:jit` 超总 RSS 20% 即评估退回 Tier 1[[28]](https://github.com/python/cpython/issues/116017)[[29]](https://github.com/python/cpython/issues/119730)。
 - [ ] **校验容器安全策略与 W^X 权限**：SELinux（`execmem`）或严苛 seccomp 环境下启动日志出现 `JIT unable to protect executable memory` 告警时直接锁定 `PYTHON_JIT=0`，不为实验 JIT 放宽权限[[13]](https://github.com/python/cpython/blob/v3.15.3/Python/jit.c)。
 - [ ] **实测原生调试器与监控插桩兼容**：在 3.15 JIT 实例验证 `gdb -batch -ex bt -p <PID>` 与 `profiling.sampling` 栈展开正常[[19]](https://docs.python.org/3/whatsnew/3.15.html)；开启 PEP 669 字节码事件监听后 `ENTER_EXECUTOR` 会回退 Tier 1，排障完毕及时卸载工具。
-- [ ] **不将长期 SLA 绑定在 3.15 实验 JIT**：鉴于 2026 年 12 月指导委员会通知 3.16 从 `main` 移出实验性 JIT[[20]](https://peps.python.org/pep-0836/)[[21]](https://discuss.python.org/t/pep-836-jit-go-brrr-the-path-to-a-supported-jit-compiler-for-cpython/108010)，长期需 2x–10x 提速的核心算子规划迁往 Rust（PyO3）、Cython 或 CinderX[[25]](https://github.com/facebookincubator/cinderx)。
+- [ ] **不将长期 SLA 绑定在 3.15 实验 JIT**：鉴于 2026 年 12 月指导委员会通知 3.16 从 `main` 移出实验性 JIT[[20]](https://peps.python.org/pep-0836/)[[21]](https://discuss.python.org/t/an-announcement-from-the-steering-council-regarding-the-jit-project/107638/45)，长期需 2x–10x 提速的核心算子规划迁往 Rust（PyO3）、Cython 或 CinderX[[25]](https://github.com/facebookincubator/cinderx)。
 - [ ] **预置 `PYTHON_JIT=0` 零改码秒级止血开关**：部署清单保留 `PYTHON_JIT=0` 回滚项；灰度期遇异常崩溃、RSS 越 85% 或尾延迟反升，立即切 `PYTHON_JIT=0` 滚动重启退回 Tier 1，再留转储与 `PYTHON_OPT_DEBUG` 轨迹离线排查。
 
 ---
@@ -454,7 +454,7 @@ typedef _Py_CODEUNIT *(*jit_func)(
 
 [20] Savannah Ostrowski, Ken Jin, Brandt Bucher. PEP 836 – JIT Go Brrr: The Path to a Supported JIT Compiler for CPython (Withdrawn, 2026) [https://peps.python.org/pep-0836/](https://peps.python.org/pep-0836/)
 
-[21] Python Discourse. PEP 836 Discussion, Withdrawal & Steering Council Review (2026) [https://discuss.python.org/t/pep-836-jit-go-brrr-the-path-to-a-supported-jit-compiler-for-cpython/108010](https://discuss.python.org/t/pep-836-jit-go-brrr-the-path-to-a-supported-jit-compiler-for-cpython/108010)
+[21] Python Steering Council. An announcement from the Steering Council regarding the JIT project (2026-12-15) [https://discuss.python.org/t/an-announcement-from-the-steering-council-regarding-the-jit-project/107638/45](https://discuss.python.org/t/an-announcement-from-the-steering-council-regarding-the-jit-project/107638/45)
 
 [22] PyPy Team. Goals and Architecture Overview (2026) [https://doc.pypy.org/en/latest/architecture.html](https://doc.pypy.org/en/latest/architecture.html)
 

@@ -9,7 +9,7 @@
 ## 导读 · 先给结论
 
 - **结论 1（连续栈帧与内联调用斩断调用与 C 栈耦合）**：Python 3.11 起，常规函数调用不再堆分配 `PyFrameObject`，改为在每线程 16 KiB `_PyStackChunk` 上连续压入 `_PyInterpreterFrame`（LP64 Specials 固定 80 B，14 槽函数单帧仅占 192 B，单块连放 85 帧）[[2]](https://github.com/python/cpython/blob/v3.15.3/InternalDocs/frames.md)[[10]](https://github.com/python/cpython/blob/v3.15.3/Include/internal/pycore_interpframe_structs.h)。`CALL_PY_EXACT_ARGS` 将 Python 互调内联于同一 `_PyEval_EvalFrameDefault()` 循环，零 C 栈增长，在 `pyperformance` 中为帧优化贡献 3%–7%、内联调用贡献 1%–3%（简单递归快 1.7x）[[13]](https://docs.python.org/3/whatsnew/3.11.html)。
-- **结论 2（按需物化与四态所有权划定帧安全边界）**：仅当 `sys._getframe()`、调试器或回溯访问帧对象时，`_PyFrame_MakeAndSetFrameObject()` 才堆分配 `PyFrameObject`（14 槽标准 LP64 占 280 B，含 16 B `PyGC_Head`；无 GIL 占 296 B），与栈帧并存时总占 472 B（+145.8%）[[9]](https://github.com/python/cpython/blob/v3.15.3/Python/frame.c)[[11]](https://github.com/python/cpython/blob/v3.15.3/Include/internal/pycore_frame.h)。帧逃逸出栈时经 `take_ownership()` 拷贝脱借，并守住「先摘链后清理」不变量，避免类似 `cpython#106092` 的释放后使用段错误[[30]](https://github.com/python/cpython/issues/106092)。
+- **结论 2（按需物化与四态所有权划定帧安全边界）**：仅当 `sys._getframe()`、调试器或回溯访问帧对象时，`_PyFrame_MakeAndSetFrameObject()` 才堆分配 `PyFrameObject`（14 槽 LP64 均占 280 B：标准构建含 16 B `PyGC_Head` 与 72 B 壳，无 GIL 无 `PyGC_Head` 但 32 B 对象头使壳占 88 B），与栈帧并存时总占 472 B（+145.8%）[[9]](https://github.com/python/cpython/blob/v3.15.3/Python/frame.c)[[11]](https://github.com/python/cpython/blob/v3.15.3/Include/internal/pycore_frame.h)。帧逃逸出栈时经 `take_ownership()` 拷贝脱借，并守住「先摘链后清理」不变量，避免类似 `cpython#106092` 的释放后使用段错误[[30]](https://github.com/python/cpython/issues/106092)。
 - **结论 3（零开销异常表将 `try` 成本归零）**：组装期抹去 `SETUP_FINALLY` 与 `POP_BLOCK` 伪指令，把 `(start, size, target, depth<<1 | lasti)` 压成 6-bit varint 字节串 `co_exceptiontable`（单条典型 4–5 B）[[3]](https://github.com/python/cpython/blob/v3.15.3/InternalDocs/exception_handling.md)。1,000 万轮不抛错 `try` 循环直接省 2,000 万次分派；抛错时 `get_exception_handler()` 在超 40 B 时先二分定位条目首字节再线性扫描[[8]](https://github.com/python/cpython/blob/v3.15.3/Python/bytecodes.c)。
 - **结论 4（`_PyStackRef` 与 Tail-Call 逼近 Tier 1 极限）**：64 位带 2 位标签的 `_PyStackRef` 使 `LOAD_FAST_BORROW` 跳过临时引用计数（1,000 万轮双局部循环省 4,000 万次计数写与 1,000 万次分派），`Py_INT_TAG` 让 62 位整数免装箱驻栈[[4]](https://github.com/python/cpython/blob/v3.15.3/InternalDocs/stackrefs.md)[[12]](https://github.com/python/cpython/blob/v3.15.3/Include/internal/pycore_stackref.h)。Tail-Call 解释器在修正 LLVM 19 基线退化误报后对 Clang 19+ 净提速 3%–5%，Python 3.15 Win64 官方包改用 MSVC 18 尾调用较 `switch-case` 提速 15%–20%[[15]](https://docs.python.org/3/whatsnew/3.14.html)[[16]](https://docs.python.org/3/whatsnew/3.15.html)[[26]](https://blog.nelhage.com/post/cpython-tail-call/)。
 - **结论 5（双层栈保护解耦 Python 递归与硬件 C 栈）**：Python 3.12 拆离 `sys.setrecursionlimit()` 与 C 递归保护，3.14 升级为比对 OS 硬件栈指针与软硬红线（Release LP64 软红线 32 KiB、硬红线 16 KiB）[[5]](https://github.com/python/cpython/blob/v3.15.3/InternalDocs/stack_protection.md)[[14]](https://docs.python.org/3/whatsnew/3.12.html)。Alpine `musl` 128 KiB 线程栈仅余 92 KiB 可用，Boost/Halide 用户态切栈会触发误杀；Python 3.15 通过窄窗口护栏与 `PyUnstable_ThreadState_SetStackProtection()` 补齐契约[[6]](https://github.com/python/cpython/blob/v3.15.3/Python/ceval.c)[[28]](https://github.com/python/cpython/issues/131338)[[29]](https://github.com/python/cpython/issues/139653)。
@@ -192,7 +192,7 @@ struct _PyInterpreterFrame {
 |---|---|---|---|---|
 | 热路径 `_PyInterpreterFrame`（`datastack`） | 192 B（24 槽） | 187.50 KiB（12 个 16 KiB 块 = 192.0 KiB） | 12 次块分配（复用后 0 次） | 否（GC 扫线程栈） |
 | 物化 `PyFrameObject`（标准 LP64） | 280 B（16 B GC + 72 B 壳 + 80 B Specials + 112 B 槽） | 273.44 KiB | 1,000 次 `PyObject_GC_NewVar` | 逃逸后入 GC |
-| 物化 `PyFrameObject`（`Py_GIL_DISABLED`） | 296 B（32 B 对象头，壳增至 88 B） | 289.06 KiB | 1,000 次堆分配 | 逃逸后入 GC |
+| 物化 `PyFrameObject`（`Py_GIL_DISABLED`） | 280 B（无 `PyGC_Head`，32 B 对象头使壳占 88 B + 80 B Specials + 112 B 槽） | 273.44 KiB | 1,000 次堆分配 | 逃逸后入 GC |
 | 活跃帧物化并存（标准 LP64） | 192 + 280 = 472 B（+145.8%） | 460.94 KiB | 1,000 次 + 块分配 | 逃逸后入 GC |
 
 单个 16 KiB 根块可连装 `2044 // 24 = 85` 帧，稳稳留在 L1 数据缓存内，解释了 Python 3.11 仅靠帧布局就拿到 3%–7% 提速的物理根因[[13]](https://docs.python.org/3/whatsnew/3.11.html)。
@@ -357,7 +357,7 @@ Python 3.12 先将 `sys.setrecursionlimit()` 收窄为仅限 Python 代码并增
 - `PyUnstable_ThreadState_SetStackProtection(tstate, stack_start_addr, stack_size)`：切入协程栈时登记新栈地址与尺寸（强校验 `stack_size >= 48 KiB`，TSan 下 `>= 192 KiB`）。
 - `PyUnstable_ThreadState_ResetStackProtection(tstate)`：切回 OS 原生线程栈时从 `c_stack_init_base` / `c_stack_init_top` 一键复原。
 
-同期落地的 PEP 831（Pablo Galindo Salgado、Savannah Ostrowski，Python 3.15）在支持平台默认启用 `-fno-omit-frame-pointer` 与 `-mno-omit-leaf-frame-pointer` 并透传至 `sysconfig`，令 `perf`、eBPF 与 `py-spy` 无需 DWARF 即可高速贯通原生 C 栈与 Python 帧栈（提供 `--without-frame-pointers` 退出项）[[16]](https://docs.python.org/3/whatsnew/3.15.html)[[22]](https://peps.python.org/pep-0831/)。
+同期落地的 PEP 831（Pablo Galindo Salgado、Ken Jin、Savannah Ostrowski、Diego Russo，Python 3.15）在支持平台默认启用 `-fno-omit-frame-pointer` 与 `-mno-omit-leaf-frame-pointer` 并透传至 `sysconfig`，令 `perf`、eBPF 与 `py-spy` 无需 DWARF 即可高速贯通原生 C 栈与 Python 帧栈（提供 `--without-frame-pointers` 退出项）[[16]](https://docs.python.org/3/whatsnew/3.15.html)[[22]](https://peps.python.org/pep-0831/)。
 
 ![遇到栈溢出先判纯 Python 还是 C 栈切栈边界](assets/06-ceval-frames-bytecode/fig-08.svg)
 
@@ -375,7 +375,7 @@ Python 3.12 先将 `sys.setrecursionlimit()` 收窄为仅限 Python 代码并增
 
 ![LLVM 19 尾复制退化把基线拖慢制造尾调用虚高收益](assets/06-ceval-frames-bytecode/fig-09.svg)
 
-- **修复与后续**：LLVM PR `#114990` 豁免 `computed-gotos` 后恢复正常跳点数（Clang 19 旧版可传 `-mllvm -tail-dup-pred-size=1000` 绕过）；Ken Jin 在 `cpython#128563` 与 Python 3.14 What's New 公开致歉并将 Clang 19+ 真实收益下修至 3%–5%[[15]](https://docs.python.org/3/whatsnew/3.14.html)[[25]](https://github.com/python/cpython/issues/128563)。尾调用架构仍于 Python 3.15 在长期无 `computed-gotos` 的 Windows MSVC 18 上兑现了扎实的 15%–20% 实测提速[[16]](https://docs.python.org/3/whatsnew/3.15.html)。
+- **修复与后续**：LLVM PR `#114990` 豁免 `computed-gotos` 后恢复正常跳点数（Clang 19 旧版可传 `-mllvm -tail-dup-pred-size=5000` 绕过）；Ken Jin 在 `cpython#128563` 与 Python 3.14 What's New 公开致歉并将 Clang 19+ 真实收益下修至 3%–5%[[15]](https://docs.python.org/3/whatsnew/3.14.html)[[25]](https://github.com/python/cpython/issues/128563)。尾调用架构仍于 Python 3.15 在长期无 `computed-gotos` 的 Windows MSVC 18 上兑现了扎实的 15%–20% 实测提速[[16]](https://docs.python.org/3/whatsnew/3.15.html)。
 
 ### 5.2 【公开事故】Python 3.14 硬件 C 栈保护误伤 Alpine musl 与 KiCad / Halide 用户态切栈（2025 年 3–11 月）
 
@@ -383,9 +383,9 @@ Python 3.12 先将 `sys.setrecursionlimit()` 收窄为仅限 Python 代码并增
 - **现象**：Alpine `musl` 上合入硬件栈检查（`GH-130398`）后，`test_lru_recursion` 等正常单测直接报 `RecursionError: Stack overflow (used 96 kB) while calling a Python object`；KiCad（Boost `make_fcontext()` 协程）与 Halide（`makecontext`/`swapcontext` 与 Windows Fibers）切入备用栈回调 Python 3.14 时，立即触发带负数已用栈体积的 `Fatal Python error: Unrecoverable stack overflow` 强行中止进程[[28]](https://github.com/python/cpython/issues/131338)[[29]](https://github.com/python/cpython/issues/139653)。
 - **根因与修复**：`musl` 主线程 `pthread_getattr_np()` 仅报已映射栈页而非完整 `RLIMIT_STACK`，CPython 在 `Python/ceval.c:192-213` 为主线程回退 `getrlimit(RLIMIT_STACK)`；切栈崩溃源于单侧栈底比对，CPython 将 `_Py_MakeRecCheck()` 改为 32 KiB 窄窗口护栏（`GH-141711`）并在 3.15 新增 `PyUnstable_ThreadState_SetStackProtection()` 根治[[6]](https://github.com/python/cpython/blob/v3.15.3/Python/ceval.c)[[29]](https://github.com/python/cpython/issues/139653)。
 
-### 5.3 【公开事故】Zulip 测试套件在 Python 3.11 零开销栈帧下触发 `_PyInterpreterFrame` 所有权悬空指针段错误（2023 年 7 月）
+### 5.3 【公开事故】Zulip 测试套件在 Python 3.11 零开销栈帧下触发 `_PyInterpreterFrame` 所有权悬空指针段错误（2023 年 6–8 月）
 
-- **时间与组织**：2023 年 7 月 18 日 Zulip 维护者 Anders Kaseorg 提交 `python/cpython#106092`（从 Zulip 基于 Django 与 `coverage --timid` 的测试套件提取最小复现），影响 Python 3.11.4 与 3.12.0b3[[30]](https://github.com/python/cpython/issues/106092)。
+- **时间与组织**：2023 年 6 月 25 日 Zulip 维护者 Anders Kaseorg 提交 `python/cpython#106092`（2023 年 8 月 1 日修复关闭，从 Zulip 基于 Django 与 `coverage --timid` 的测试套件提取最小复现），影响 Python 3.11.4 与 3.12.0b3[[30]](https://github.com/python/cpython/issues/106092)。
 - **现象与根因**：深层对象图销毁触及递归销毁阈值时，`_PyTrash_begin` 将 `PyFrameObject` 延后放入垃圾桶（trashcan），而其底层 `_PyInterpreterFrame` 已先一步释放或复用；稍后垃圾桶清空调用 `frame_dealloc` 解引用 `f->f_frame`，触发释放后使用段错误（`SIGSEGV`）[[30]](https://github.com/python/cpython/issues/106092)。
 - **修复与演进**：CPython 修复了 `frame_dealloc` 在垃圾桶路径的生命周期解耦，并连同 `GH-99729`（先摘链后清理）、显式四态 `owner` 枚举与 `take_ownership()` 临界区保护固化了帧所有权状态机[[9]](https://github.com/python/cpython/blob/v3.15.3/Python/frame.c)。
 
@@ -478,7 +478,7 @@ Python 3.12 先将 `sys.setrecursionlimit()` 收窄为仅限 Python 代码并增
 
 [21] Mark Shannon, Tian Gao. PEP 667 – Consistent views of namespaces (2024) [https://peps.python.org/pep-0667/](https://peps.python.org/pep-0667/)
 
-[22] Pablo Galindo Salgado, Savannah Ostrowski. PEP 831 – Frame Pointers Everywhere: Enabling System-Level Observability for Python (2026) [https://peps.python.org/pep-0831/](https://peps.python.org/pep-0831/)
+[22] Pablo Galindo Salgado, Ken Jin, Savannah Ostrowski, Diego Russo. PEP 831 – Frame Pointers Everywhere: Enabling System-Level Observability for Python (2026) [https://peps.python.org/pep-0831/](https://peps.python.org/pep-0831/)
 
 [23] GNU Project. Labels as Values — Using the GNU Compiler Collection (GCC) (2026) [https://gcc.gnu.org/onlinedocs/gcc/Labels-as-Values.html](https://gcc.gnu.org/onlinedocs/gcc/Labels-as-Values.html)
 

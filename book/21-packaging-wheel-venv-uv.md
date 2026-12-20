@@ -390,14 +390,14 @@ PEP 751 的核心设计原则是「安装期零求解」：所有依赖选择、
 ### 5.1 【公开事故】PyTorch `torchtriton` 依赖混淆攻击：`--extra-index-url` 的公网优先陷阱（2022 年 12 月）
 
 - **时间与组织**：2022 年 12 月 25 日至 12 月 30 日，PyTorch 官方在 2022 年 12 月 31 日发布安全通告披露完整复盘[[27]](https://pytorch.org/blog/compromised-nightly-dependency/)。
-- **线上现象**：凡在 2022 年 12 月 25–30 日期间于 Linux 上通过 `pip` 按官方指引安装 `PyTorch-nightly` 的用户，均自动安装了一个来自公网 PyPI 的恶意同名依赖包 `torchtriton`（稳定版未受影响）。该恶意包在 `site-packages/triton/runtime/triton` 释放伪造 ELF 二进制，一旦代码导入 `triton`，即采集主机用户名、IP、环境变量、`/etc/hosts`、`/etc/passwd`、`$HOME/.gitconfig`、`$HOME/.ssh/*` 及 `$HOME` 下前 1,000 个文件内容，并通过加密 DNS 请求外传[[27]](https://pytorch.org/blog/compromised-nightly-dependency/)。
+- **线上现象**：凡在 2022 年 12 月 25–30 日期间于 Linux 上通过 `pip` 按官方指引安装 `PyTorch-nightly` 的用户，均自动安装了一个来自公网 PyPI 的恶意同名依赖包 `torchtriton`（稳定版未受影响）。该恶意包在 `site-packages/triton/runtime/triton` 释放伪造 ELF 二进制，一旦代码导入 `triton`，即采集主机名、用户名、当前工作目录、环境变量、`/etc/hosts`、`/etc/passwd`、`$HOME/.gitconfig`、`$HOME/.ssh/*` 及 `$HOME` 下前 1,000 个文件内容，并通过加密 DNS 请求外传[[27]](https://pytorch.org/blog/compromised-nightly-dependency/)。
 - **根因机制**：PyTorch 夜间构建官方安装命令采用了 `pip` 的 `--extra-index-url https://download.pytorch.org/whl/nightly/cpu`。`pip` 处理 `--extra-index-url` 时会把公网 PyPI 与额外索引合并平权检索，且在同名同版本或更高版本比较中默认允许公网 PyPI 胜出。由于 `torchtriton` 仅发布在 PyTorch 私有 nightly 索引而未在公网 PyPI 占位注册，攻击者只需在公网 PyPI 抢注同名包，即可劫持全球全部 Linux nightly 安装流量。
 - **处置与长效教训**：PyTorch 迅速将依赖改名为 `pytorch-triton` 并在公网 PyPI 注册占位包，同步联合 PyPI 安全团队回收并删除恶意 `torchtriton` 发布包，指导受影响用户卸载并执行 `pip3 cache purge`[[27]](https://pytorch.org/blog/compromised-nightly-dependency/)。对企业工程体系而言，混用私有包与公网包时不可裸用 `--extra-index-url`：正确路线是由内部代理仓库统一聚合白名单并仅传单一 `--index-url`，或借助 `uv` 的包级显式索引绑定（`[[tool.uv.index]]` 设 `explicit = true`）把私有包名与私有源一对一锁死。
 
 ### 5.2 【公开事故】LiteLLM v1.82.8 恶意 `litellm_init.pth` 绕过源码防线直击启动期并催化 PEP 829（2026 年 3 月）
 
 - **时间与组织**：2026 年 3 月 24 日，开源 LLM 网关项目 BerriAI/LiteLLM 在 GitHub Issue `#24512` 与官方追踪帖 `#24518` 披露 PyPI 投毒事件[[28]](https://github.com/BerriAI/litellm/issues/24512)[[29]](https://github.com/BerriAI/litellm/issues/24518)。
-- **线上现象**：攻击者借助上游安全扫描工具 Trivy 的 CI/CD 供应链失陷，窃取了 LiteLLM 维护者的 PyPI 发布凭据，绕过官方 GitHub 发布流水线直接向 PyPI 推送了 `litellm==1.82.7`（在 `proxy_server.py` 植入木马）与 `litellm==1.82.8`。其中 `1.82.8` 的预编译 Wheel 直接夹带了一个 34,628 字节的 `litellm_init.pth` 文件，并规整地写进了该 Wheel 自身的 `.dist-info/RECORD` 哈希清单（`sha256=ceNa7wMJnNHy1kRnNCcwJaFjWX3pORLfMh7xGL8TUjg`）[[28]](https://github.com/BerriAI/litellm/issues/24512)。任何采用悬浮约束（如 `litellm>=1.80`）的构建机在约三小时暴露窗口内拉入该版本后，哪怕代码从未执行 `import litellm`，只要环境中启动任意 Python 进程，就会触发两层 Base64 混淆负载，窃取环境变量、SSH 密钥、AWS/GCP 凭据与 Kubernetes 集群令牌并外传至攻击者域名[[28]](https://github.com/BerriAI/litellm/issues/24512)[[29]](https://github.com/BerriAI/litellm/issues/24518)。
+- **线上现象**：攻击者借助上游安全扫描工具 Trivy 的 CI/CD 供应链失陷，窃取了 LiteLLM 维护者的 PyPI 发布凭据，绕过官方 GitHub 发布流水线直接向 PyPI 推送了 `litellm==1.82.7`（在 `proxy_server.py` 植入木马）与 `litellm==1.82.8`。其中 `1.82.8` 的预编译 Wheel 直接夹带了一个 34,628 字节的 `litellm_init.pth` 文件，并规整地写进了该 Wheel 自身的 `.dist-info/RECORD` 哈希清单（`sha256=ceNa7wMJnNHy1kRnNCcwJaFjWX3pORLfMh7xGL8TUjg`）[[28]](https://github.com/BerriAI/litellm/issues/24512)。任何采用悬浮约束（如 `litellm>=1.80`）的构建机在恶意包被 PyPI 下架前的暴露窗口内拉入该版本后，哪怕代码从未执行 `import litellm`，只要环境中启动任意 Python 进程，就会触发两层 Base64 混淆负载，窃取环境变量、SSH 密钥、AWS/GCP 凭据与 Kubernetes 集群令牌并外传至攻击者域名[[28]](https://github.com/BerriAI/litellm/issues/24512)[[29]](https://github.com/BerriAI/litellm/issues/24518)。
 - **根因机制**：此次攻击精准击穿了社区原本依赖的两条防线——因为恶意代码打包在标准 `.whl` 内，禁用 `setup.py`（`--only-binary :all:`）与校验 `RECORD` 均不会报警；而在解释器侧，`Lib/site.py` 在启动期无条件 `exec()` `.pth` 文件中 `import` 行的历史语义，让无导入触发的持久化后门成为可能。值得注意的是，官方通告明确指出，由于 Proxy Docker 镜像在 `requirements.txt` 中锁定了精确版本，镜像用户完全未受影响[[29]](https://github.com/BerriAI/litellm/issues/24518)。
 - **处置与生态级演进**：PyPI 迅速下架并删除了 `1.82.7` 与 `1.82.8`，维护团队轮换了全部账号与凭据；更具深远意义的是，事件发生仅 7 天后（2026 年 3 月 31 日），Barry Warsaw 正式发起 PEP 829，并在不到一个月内获批合入 Python 3.15，借 `StartupState` 与声明式 `.start` 文件启动了对 `.pth` 隐式 `exec()` 的三年退场倒计时[[2]](https://github.com/python/cpython/blob/v3.15.3/Lib/site.py)[[17]](https://peps.python.org/pep-0829/)。同时，此次攻击也凸显了 PyPI Trusted Publishing（消除静态 API Token）+ 锁文件哈希 + 依赖冷却期三者叠加的必要性。
 
@@ -476,7 +476,7 @@ PEP 751 的核心设计原则是「安装期零求解」：所有依赖选择、
 
 [9] Brett Cannon, Nathaniel J. Smith, Donald Stufft. PEP 518 – Specifying Minimum Build System Requirements for Python Projects (2016) [https://peps.python.org/pep-0518/](https://peps.python.org/pep-0518/)
 
-[10] Brett Cannon, Dustin Ingram, Paul Ganssle, Pradyun Gedam, Sébastien Eustace, Thomas Kluyver. PEP 621 – Storing project metadata in `pyproject.toml` (2020) [https://peps.python.org/pep-0621/](https://peps.python.org/pep-0621/)
+[10] Brett Cannon, Dustin Ingram, Paul Ganssle, Pradyun Gedam, Sébastien Eustace, Thomas Kluyver, Tzu-ping Chung. PEP 621 – Storing project metadata in `pyproject.toml` (2020) [https://peps.python.org/pep-0621/](https://peps.python.org/pep-0621/)
 
 [11] Nathaniel J. Smith, Thomas Kluyver. PEP 600 – Future 'manylinux' Platform Tags for Portable Linux Built Distributions (2019) [https://peps.python.org/pep-0600/](https://peps.python.org/pep-0600/)
 
@@ -510,7 +510,7 @@ PEP 751 的核心设计原则是「安装期零求解」：所有依赖选择、
 
 [26] Itamar Turner-Trauring. Using Alpine can make Python Docker builds 50× slower (2020–2026) [https://pythonspeed.com/articles/alpine-docker-python/](https://pythonspeed.com/articles/alpine-docker-python/)
 
-[27] Chris Abraham (PyTorch Team). Compromised PyTorch-nightly dependency chain between December 25th and December 30th, 2022 (2022) [https://pytorch.org/blog/compromised-nightly-dependency/](https://pytorch.org/blog/compromised-nightly-dependency/)
+[27] PyTorch Team. Compromised PyTorch-nightly dependency chain between December 25th and December 30th, 2022 (2022) [https://pytorch.org/blog/compromised-nightly-dependency/](https://pytorch.org/blog/compromised-nightly-dependency/)
 
 [28] LiteLLM Community & Maintainers. Issue #24512: Malicious `litellm_init.pth` in `litellm 1.82.8` PyPI package (2026) [https://github.com/BerriAI/litellm/issues/24512](https://github.com/BerriAI/litellm/issues/24512)
 

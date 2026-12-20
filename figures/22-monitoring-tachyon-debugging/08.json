@@ -8,7 +8,7 @@
     {"id": "q1", "kind": "question", "label": "故障是否为进程崩溃（SIGSEGV / SIGABRT）或彻底挂死无响应？"},
     {"id": "o_crash", "kind": "recommend", "label": "faulthandler + profiling.sampling dump", "detail": "先靠 sigaltstack/SIGUSR1 或 dump 零暂停取全线程与 async 栈，避免重启毁现场", "tone": "amber"},
     {"id": "q2", "kind": "question", "label": "是否为在线 CPU 飙高、GIL 争用或协程延迟抖动？"},
-    {"id": "o_tach", "kind": "recommend", "label": "Tachyon (profiling.sampling attach)", "detail": "按 --mode cpu/gil/wall 与 --async-aware 无锁采样，落 .tach 离线出火焰图与热力图", "tone": "blue"},
+    {"id": "o_tach", "kind": "recommend", "label": "Tachyon (profiling.sampling attach)", "detail": "按 --mode cpu/gil/wall 或 --async-aware 无锁采样，落 .tach 离线出火焰图与热力图", "tone": "blue"},
     {"id": "q3", "kind": "question", "label": "热点落在 <native> C/Rust 扩展、futex 锁或需查原生内存泄漏？"},
     {"id": "o_native", "kind": "recommend", "label": "Linux perf (-X perf_jit + PEP 831) 或 Memray", "detail": "帧指针打通混合火焰图；Memray attach 抓 malloc/mmap 补齐 tracemalloc C 盲区", "tone": "green"},
     {"id": "o_local", "kind": "recommend", "label": "sys.monitoring (开发/CI) 或受控 pdb -p", "detail": "CI 覆盖率走 sysmon；需动态探查变量时经 PEP 768 安全点注入并留审计日志", "tone": "teal"},

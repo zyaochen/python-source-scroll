@@ -25,7 +25,7 @@
     {
       "era": "第 3 层",
       "title": "系统 raw 分配器序列化",
-      "problem": "NumPy 直调系统 malloc/free，在 macOS/多核 Linux 上并发分配锁死",
+      "problem": "高频小数组经系统 malloc/free 分配释放，在 macOS 与多核环境严重争用串行化",
       "breakthrough": "CPython #144916 在无 GIL 构建将 PyMem_Raw 切至 mimalloc 线程本地段",
       "new_pain": "扩展须统一改走 CPython raw API 才能吃到线程本地免锁分配",
       "tone": "green"
