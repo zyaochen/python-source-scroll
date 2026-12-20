@@ -1,0 +1,28 @@
+{
+  "type": "spacetime",
+  "title": "跨界放锁须严守 C 对象与 Py_buffer 生命周期契约",
+  "subtitle": "在 Py_BEGIN_ALLOW_THREADS 区间仅可读写已锁定的裸指针 buf，ob_exports > 0 拦住并发扩容",
+  "badge": "生命周期时序",
+  "width": 1160,
+  "lane_height": 108,
+  "nodes": [
+    {"id": "tA", "label": "Thread A (C 扩展)", "role": "持/放 GIL", "tone": "blue", "icon": "bolt"},
+    {"id": "ba", "label": "bytearray / Py_buffer", "role": "ob_exports 锁", "tone": "green", "icon": "server"},
+    {"id": "tB", "label": "Thread B (Python)", "role": "并发 resize", "tone": "amber", "icon": "clock"}
+  ],
+  "messages": [
+    {"from": "tA", "to": "ba", "t1": 0.6, "t2": 1.4, "label": "PyObject_GetBuffer(PyBUF_WRITABLE)", "tone": "blue"},
+    {"from": "ba", "to": "tA", "t1": 1.6, "t2": 2.4, "label": "ob_exports: 0 -> 1, 返回 buf", "tone": "green"},
+    {"from": "tB", "to": "ba", "t1": 4.2, "t2": 5.0, "label": "ba.append() 调 _canresize()", "tone": "amber"},
+    {"from": "ba", "to": "tB", "t1": 5.2, "t2": 6.0, "label": "BufferError (ob_exports > 0)", "tone": "red", "style": "dashed"},
+    {"from": "tA", "to": "ba", "t1": 7.8, "t2": 8.8, "label": "PyBuffer_Release -> ob_exports 归 0 + Py_DECREF", "tone": "green"}
+  ],
+  "events": [
+    {"node": "tA", "t": 3.0, "t2": 6.8, "label": "Py_BEGIN_ALLOW_THREADS: 纯 C/Rust 算子（严禁触碰 PyObject*）", "tone": "blue", "kind": "gc_pause", "pos": "above"},
+    {"node": "tA", "t": 7.3, "label": "Py_END_ALLOW_THREADS", "tone": "green", "kind": "commit", "pos": "above"}
+  ],
+  "callouts": [
+    {"node": "tA", "t": 4.9, "text": "高危违规：无 GIL 区间内调用 Py_DECREF 或 PyErr_SetString，立即触发引用计数竞态或段错误。", "side": "bottom", "tone": "red"}
+  ],
+  "note": "源码锚点：CPython 3.15.3 Include/ceval.h、Objects/bytearrayobject.c (_canresize) 与 Objects/abstract.c (PyBuffer_Release)。"
+}

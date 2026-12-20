@@ -1,0 +1,56 @@
+{
+  "type": "matrix_diff",
+  "title": "六类 Python 跨界绑定在调用税、内存安全与 abi3t 间权衡",
+  "subtitle": "从运行时 libffi 反射到零拷贝现代 Rust/C++17 绑定，各方案在边界开销、体积与 ABI 维护成本上显著分化",
+  "badge": "绑定矩阵",
+  "width": 1240,
+  "name_col_title": "绑定方案",
+  "name_col_width": 175,
+  "columns": ["单次调用边界税", "内存与异常安全", "零拷贝 Buffer", "abi3 / abi3t 成熟度", "编译与产物体积", "核心适用域"],
+  "col_weights": [1.0, 1.15, 0.95, 1.1, 1.0, 1.2],
+  "rows": [
+    {
+      "name": "ctypes",
+      "subtitle": "标准库 / libffi",
+      "badge": "零编译",
+      "tone": "slate",
+      "cells": ["高 (~300–500 ns)\n运行时组栈封包", "低：无头文件校验\n易栈溢出/签名错配", "有限：from_buffer\n依赖手工声明", "无需编译\n原生免 ABI 锁", "零编译时间\n无额外二进制", "临时胶水/系统 DLL\n低频粗粒度调用"]
+    },
+    {
+      "name": "cffi (API)",
+      "subtitle": "C 声明编译模式",
+      "badge": "C 胶水",
+      "tone": "amber",
+      "cells": ["中 (~80–150 ns)\n优于 ctypes 反射", "中：按 C 声明校验\nC 侧仍手工管内存", "支持 ffi.from_buffer\n可零拷贝读写", "支持 abi3\n适合封装 C 共享库", "编译快、体积小\n依赖 C 编译器", "封装既有 C 库\nPyPy/CPython 双跑"]
+    },
+    {
+      "name": "Cython",
+      "subtitle": "Python 超集转 C",
+      "badge": "存量主力",
+      "tone": "amber",
+      "cells": ["极低 (~15–40 ns)\n直调 CPython 宏", "中：自动 Py_DECREF\n直访结构体易破 ABI", "原生 typed memoryview\n无缝对接 NumPy", "逐步适配 abi3\n默认生成版本绑定", "编译偏慢、产物偏大\n(nanobind 小 3–12x)", "渐进加速 Python\n科学计算既有 Cython 栈"]
+    },
+    {
+      "name": "pybind11",
+      "subtitle": "仅头文件 C++11+",
+      "badge": "老牌 C++",
+      "tone": "slate",
+      "cells": ["中低 (~80–150 ns)\n模板分发与全局表", "较高：RAII 管计数\nC++ 异常转 Python", "完整支持 py::buffer\n与 NumPy 互操作", "社区支持有限\n多发版本绑定轮子", "头文件膨胀慢\n依赖 LTO 控体积", "需 C++11 / 旧 Py\n兼容的存量 C++ 库"]
+    },
+    {
+      "name": "nanobind",
+      "subtitle": "C++17 预编译核心",
+      "badge": "现代 C++",
+      "tone": "blue",
+      "cells": ["极低 (比 pybind11\n降约 3–10x)", "较高：零堆分配分发\n内置引用泄漏检测", "原生 nb::ndarray\n对接 DLPack/Torch", "原生支持 abi3\n已适配无 GIL 细锁", "编译快达 ~4x\n体积小达 ~5x", "现代 C++17 高频调用\nML/图形/张量引擎"]
+    },
+    {
+      "name": "PyO3 (Bound)",
+      "subtitle": "Rust 所有权 + maturin",
+      "badge": "安全首选",
+      "tone": "green",
+      "cells": ["极低 (~17–30 ns)\n0.21+ 删 GILPool 降 30%", "高：借用检查 + 'py\npanic 边界捕获", "支持 PyBuffer 与\nArrow PyCapsule", "成熟 abi3 与 3.15\nabi3.abi3t 双标签", "rustc 首次较慢\n单文件轮子极干净", "新写高性能解析器\n安全关键组件/数据处理"]
+    }
+  ],
+  "note": "基准口径来源：Wenzel Jakob nanobind 官方评测、PyO3 #3382（Bound 移除 GILPool）、CPython 3.15.3 Modules/_ctypes/callproc.c 与 calc/20.py。"
+}

@@ -1,0 +1,27 @@
+{
+  "type": "state_machine",
+  "title": "PEP 669 借 DISABLE 撤销插桩并恢复特化",
+  "subtitle": "Python/instrumentation.c 按指令偏移就地切换 INSTRUMENTED_* 与原始字节码，命中后可收敛为零开销",
+  "badge": "插桩状态机",
+  "width": 1140,
+  "row_height": 182,
+  "states": [
+    {"id": "specialized", "label": "特化执行态", "sub": "PEP 659 内联缓存满速运行", "row": 0, "col": 0, "tone": "green", "icon": "bolt"},
+    {"id": "instrumented", "label": "局部插桩态", "sub": "INSTRUMENTED_* 替换目标偏移", "row": 0, "col": 1, "tone": "blue", "icon": "server"},
+    {"id": "callback", "label": "回调派发态", "sub": "按 8 位工具掩码调用注册回调", "row": 1, "col": 1, "tone": "amber", "icon": "clock"},
+    {"id": "legacy", "label": "旧追踪桥接态", "sub": "tool 6/7 强制物化 PyFrameObject", "row": 1, "col": 0, "tone": "red", "icon": "crash"}
+  ],
+  "transitions": [
+    {"from": "specialized", "to": "instrumented", "label": "set_events / set_local_events 去优化并改写字节码", "tone": "blue", "curve": -26},
+    {"from": "instrumented", "to": "callback", "label": "执行命中 -> _Py_call_instrumentation*", "tone": "amber", "curve": 24},
+    {"from": "callback", "to": "specialized", "label": "返回 DISABLE -> STW 下 remove_tools 写回原指令", "tone": "green", "curve": -24},
+    {"from": "callback", "to": "instrumented", "label": "返回 None -> 保留插桩继续触发", "tone": "amber", "style": "dashed", "curve": 24},
+    {"from": "specialized", "to": "legacy", "label": "sys.settrace() -> 占用 tool_id=7", "tone": "red", "style": "dashed", "curve": 22}
+  ],
+  "guards_title": "运行时不变量（Python/instrumentation.c & 3.15 gh-146182）",
+  "guards": [
+    "无 GIL 构建修改字节码时遍历全部 co_tlbc 线程本地副本，DISABLE 退回在 _PyEval_StopTheWorld 下原子生效",
+    "Python 3.15 起 RAISE/PY_UNWIND 等 5 类异常事件也支持按 code 对象返回 DISABLE，不再抛出 ValueError"
+  ],
+  "note": "源码锚点：CPython 3.15.3 Python/instrumentation.c（EVENT_FOR_OPCODE / DE_INSTRUMENT / remove_tools）。"
+}

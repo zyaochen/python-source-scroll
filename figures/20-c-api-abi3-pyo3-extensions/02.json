@@ -1,0 +1,39 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "CPython 3.15 将 C API 严格划定为四道稳定同心边界",
+  "subtitle": "Include/pyabi.h 通过编译宏隔离四级接口契约，越靠近内核性能微调空间越大但 ABI 寿命越短",
+  "badge": "API 边界",
+  "width": 1160,
+  "body_height": 470,
+  "nodes": [
+    {"id": "abi3t", "label": "abi3t 核心层", "tag": "Py_TARGET_ABI3T", "angle": -90, "tone": "green", "icon": "crown"},
+    {"id": "abi3", "label": "abi3 稳定层", "tag": "Py_LIMITED_API", "angle": -18, "tone": "blue", "icon": "server"},
+    {"id": "cpython", "label": "完整 CPython API", "tag": "Include/cpython/", "angle": 54, "tone": "amber", "icon": "bolt"},
+    {"id": "unstable", "label": "PyUnstable 扩展层", "tag": "3.x.0 可无预警改", "angle": 126, "tone": "purple", "icon": "clock"},
+    {"id": "internal", "label": "内部私有层", "tag": "Py_BUILD_CORE / _Py_*", "angle": 198, "tone": "red", "icon": "crash"}
+  ],
+  "groups": [
+    {"label": "跨小版本二进制稳定域（Misc/stable_abi.toml）", "members": ["abi3t", "abi3"], "tone": "green"},
+    {"label": "版本绑定域（随 3.x.0 或补丁版变化）", "members": ["cpython", "unstable", "internal"], "tone": "amber"}
+  ],
+  "edges": [
+    {"from": "abi3t", "to": "abi3", "label": "全不透明 PyObject 子集", "tone": "green", "curve": -16},
+    {"from": "abi3", "to": "cpython", "label": "824 函数 + 143 数据 + 30 结构体", "tone": "blue", "curve": -14},
+    {"from": "cpython", "to": "unstable", "label": "PyUnstable_* 调试器/JIT 钩子", "tone": "purple", "dashed": true, "curve": 14},
+    {"from": "unstable", "to": "internal", "label": "Include/internal/ 补丁版亦可改", "tone": "red", "dashed": true, "curve": 16}
+  ],
+  "side_notes": [
+    {
+      "title": "abi3t vs abi3",
+      "text": "两者共享 Misc/stable_abi.toml 清单（共 1,248 项符号），但 abi3t 强制开启 _Py_OPAQUE_PYOBJECT 并隐藏 PyModuleDef。",
+      "tone": "green"
+    },
+    {
+      "title": "红线禁区",
+      "text": "Include/pyabi.h 在定义 Py_LIMITED_API 时主动 #undef Py_BUILD_CORE*，阻止稳定扩展误触内部私有符号。",
+      "tone": "red"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Include/pyabi.h、Doc/c-api/stable.rst 与 Misc/stable_abi.toml。"
+}

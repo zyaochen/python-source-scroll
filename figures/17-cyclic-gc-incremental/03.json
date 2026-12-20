@@ -1,0 +1,30 @@
+{
+  "type": "state_machine",
+  "title": "引用减法与 PEP 442 四步剥离并破除不可达环",
+  "subtitle": "Python/gc.c 全程 O(1) 额外内存，通过复用 _gc_prev 与倒序回迁识别真垃圾并安全处理复活",
+  "badge": "回收状态机",
+  "width": 1160,
+  "row_height": 182,
+  "states": [
+    {"id": "s1", "label": "1. update_refs", "sub": "复制 ob_refcnt 至 gc_refs，置位 COLLECTING", "row": 0, "col": 0, "tone": "blue", "icon": "server"},
+    {"id": "s2", "label": "2. subtract_refs", "sub": "调 tp_traverse 减去候选集内部边", "row": 0, "col": 1, "tone": "amber", "icon": "bolt"},
+    {"id": "s3", "label": "3. move_unreachable", "sub": "0 值入 unreachable；>0 者 BFS 回迁可达链", "row": 0, "col": 2, "tone": "purple", "icon": "clock"},
+    {"id": "s4", "label": "4. weakref + finalize", "sub": "清带回调弱引用，执行 tp_finalize 置 FINALIZED", "row": 1, "col": 2, "tone": "teal", "icon": "server"},
+    {"id": "s5", "label": "5. 复活复检", "sub": "handle_resurrected() 重跑减法剥离复活者", "row": 1, "col": 1, "tone": "amber", "icon": "clock"},
+    {"id": "s6", "label": "6. clear + delete", "sub": "清剩余弱引用，调 tp_clear 破环归零销毁", "row": 1, "col": 0, "tone": "green", "icon": "bolt"}
+  ],
+  "transitions": [
+    {"from": "s1", "to": "s2", "label": "剔除永生对象并建副本", "tone": "blue", "curve": -16},
+    {"from": "s2", "to": "s3", "label": "gc_refs > 0 即外部根", "tone": "amber", "curve": -16},
+    {"from": "s3", "to": "s4", "label": "先隔离旧式 tp_del 进 gc.garbage", "tone": "purple", "curve": 20},
+    {"from": "s4", "to": "s5", "label": "__del__ 可能把对象挂回全局", "tone": "teal", "curve": 18},
+    {"from": "s5", "to": "s6", "label": "仅对仍不可达集合清弱引用与破环", "tone": "green", "curve": 18},
+    {"from": "s5", "to": "s1", "label": "复活对象迁入 old 代待下轮", "tone": "red", "style": "dashed", "curve": -32}
+  ],
+  "guards_title": "核心不变量（Python/gc.c & PEP 442）",
+  "guards": [
+    "无回调弱引用延后至 tp_finalize 之后清除（GH-135552），避免析构期类缓存失效引发崩溃",
+    "每个对象的 tp_finalize 至多调用一次（_PyGC_PREV_MASK_FINALIZED），复活对象再次死去不再重复触发"
+  ],
+  "note": "源码锚点：CPython 3.15.3 Python/gc.c:396-1695 与 PEP 442。"
+}

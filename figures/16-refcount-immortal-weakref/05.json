@@ -1,0 +1,39 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "弱引用双向链表复用表头并用 127 槽锁防竞态",
+  "subtitle": "Objects/weakrefobject.c 复用无回调 ref 与 proxy，Py_GIL_DISABLED 下以 127 槽分片锁保护链表",
+  "badge": "弱引用结构",
+  "width": 1140,
+  "body_height": 470,
+  "nodes": [
+    {"id": "target", "label": "目标对象 obj", "tag": "tp_weaklistoffset", "angle": -90, "tone": "blue", "icon": "crown"},
+    {"id": "bref", "label": "基本 ref", "tag": "无回调·表头复用", "angle": -18, "tone": "green", "icon": "server"},
+    {"id": "bproxy", "label": "基本 proxy", "tag": "无回调·紧随 ref", "angle": 54, "tone": "teal", "icon": "server"},
+    {"id": "cbref", "label": "带回调 weakref", "tag": "80 B / FT 88 B", "angle": 126, "tone": "amber", "icon": "bolt"},
+    {"id": "locks", "label": "127 槽分片锁", "tag": "obj % 127 (FT)", "angle": 198, "tone": "purple", "icon": "clock"}
+  ],
+  "groups": [
+    {"label": "无回调共享复用区（try_reuse_basic_ref）", "members": ["bref", "bproxy"], "tone": "green"},
+    {"label": "并发读写互斥域（_Py_LOCK_DONT_DETACH）", "members": ["target", "locks"], "tone": "purple"}
+  ],
+  "edges": [
+    {"from": "target", "to": "bref", "label": "*list 指向链表头", "tone": "blue", "curve": -16},
+    {"from": "bref", "to": "bproxy", "label": "wr_next / wr_prev", "tone": "green", "curve": 14},
+    {"from": "bproxy", "to": "cbref", "label": "后接回调与子类节点", "tone": "amber", "curve": 14},
+    {"from": "locks", "to": "target", "label": "护航 _Py_TryIncref", "tone": "purple", "dashed": true, "curve": -14}
+  ],
+  "side_notes": [
+    {
+      "title": "复用与清零策略",
+      "text": "1 万个目标被弱引用 100 万次时，无回调复用仅占 781.25 KiB，带回调则膨至 76.29 MiB（100 倍）；清零时先快照进 tuple 再放锁调回调。",
+      "tone": "green"
+    },
+    {
+      "title": "3.15 C API 强制升级",
+      "text": "返回借用引用的 PyWeakref_GetObject 已在 3.15 从公开头文件移除，统一改用返回强引用的 PyWeakref_GetRef 消除悬空指针竞态。",
+      "tone": "amber"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Objects/weakrefobject.c、Include/internal/pycore_weakref.h 与 calc/16.py。"
+}

@@ -1,0 +1,31 @@
+{
+  "type": "spacetime",
+  "title": "mimalloc 跨线程释放经 QSBR 宽限期再延迟归还 OS",
+  "subtitle": "自由链表分片消除释放锁，QSBR 保护无锁读安全，purge_delay (10 ms / 100 ms) 批量触发 MADV_DONTNEED",
+  "badge": "回收时序",
+  "width": 1160,
+  "lane_height": 94,
+  "nodes": [
+    {"id": "tb", "label": "Thread B", "role": "跨线程 mi_free()", "tone": "teal", "icon": "bolt"},
+    {"id": "ta", "label": "Thread A", "role": "页属主 / eval_breaker", "tone": "blue", "icon": "server"},
+    {"id": "qsbr", "label": "QSBR 延迟队列", "role": "80 KiB / 1 MiB 阈值", "tone": "amber", "icon": "clock"},
+    {"id": "os", "label": "OS VMM 内核", "role": "MADV_DONTNEED", "tone": "green", "icon": "crown"}
+  ],
+  "events": [
+    {"node": "tb", "t": 1.2, "kind": "dot", "label": "原子压入 xthread_free", "tone": "teal"},
+    {"node": "ta", "t": 2.8, "kind": "dot", "label": "free 耗尽 -> 批量收集", "tone": "blue"},
+    {"node": "qsbr", "t": 4.2, "t2": 6.4, "kind": "gc_pause", "label": "等全线程过静默点 qsbr_goal", "pos": "above", "tone": "amber"},
+    {"node": "ta", "t": 7.0, "t2": 8.4, "kind": "gc_pause", "label": "purge_delay 10 ms / 100 ms", "pos": "below", "tone": "blue"},
+    {"node": "os", "t": 9.2, "kind": "dot", "label": "页级 RSS 立即回落", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "tb", "to": "ta", "t1": 1.5, "t2": 2.5, "label": "CAS 挂入页 xthread_free 无锁释放", "mono": true, "tone": "teal"},
+    {"from": "ta", "to": "qsbr", "t1": 3.2, "t2": 4.0, "label": "空页 use_qsbr=1 -> 记 qsbr_goal", "mono": true, "tone": "amber"},
+    {"from": "qsbr", "to": "ta", "t1": 6.5, "t2": 7.0, "label": "qsbr_poll 通过 -> _mi_page_free()", "mono": true, "tone": "blue"},
+    {"from": "ta", "to": "os", "t1": 8.4, "t2": 9.1, "label": "madvise(MADV_DONTNEED) 退物理页", "mono": true, "tone": "green"}
+  ],
+  "callouts": [
+    {"node": "os", "t": 7.2, "text": "虚存地址仍保留在 1 GiB Arena 中不 munmap，但 MADV_DONTNEED 立即清零对应物理页并压低 Linux RSS。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "源码锚点：CPython 3.15.3 Objects/obmalloc.c:100-258、Objects/mimalloc/options.c 与 prim/unix/prim.c。"
+}

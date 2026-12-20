@@ -1,0 +1,62 @@
+{
+  "type": "evolution_chain",
+  "title": "CPython import 系统走向细粒度锁、冻结与显式延迟",
+  "subtitle": "从全局 C 导入锁到纯 Python 模块锁、冻结标准库，再到 PEP 810 显式代理，每一代都瞄准吞吐或冷启动痛点",
+  "badge": "演进链",
+  "width": 1160,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "2.x–3.2",
+      "title": "C 级全局导入锁",
+      "problem": "多线程同时加载同一模块易暴露空壳或破坏 sys.modules",
+      "breakthrough": "C 层单把全局导入锁串行化全部 import，实现极简",
+      "new_pain": "模块内起子线程或并发导入无关模块极易全局互锁阻塞",
+      "tone": "slate"
+    },
+    {
+      "era": "3.3–3.10",
+      "title": "importlib 与 _ModuleLock",
+      "problem": "全局锁过度串行且 C 导入逻辑封闭，难以扩展查找钩子",
+      "breakthrough": "PEP 302/420/451 落地纯 Python 管线与每模块细粒度锁",
+      "new_pain": "多线程跨序导入触发 _DeadlockError，磁盘 stat 拖慢启动",
+      "tone": "amber"
+    },
+    {
+      "era": "3.11–3.13",
+      "title": "冻结模块与 deepfreeze 迭代",
+      "problem": "短生命周期进程每次启动都要读十余个标准库 .pyc 文件",
+      "breakthrough": "3.11 冻结核心标准库提速 10%–15%，3.13 删 deepfreeze 降构建税",
+      "new_pain": "只加速解释器自身，无力削减应用成百上千个第三方导入",
+      "tone": "teal"
+    },
+    {
+      "era": "3.15",
+      "title": "PEP 810 显式 lazy import",
+      "problem": "PEP 690 全局隐式延迟被拒，大仓与 CLI 仍缺语言级方案",
+      "breakthrough": "新增 lazy 软关键字、72 B 代理对象与 CAS 线程安全物化",
+      "new_pain": "副作用与异常后移至首次使用，须隔离插件与 try 块语义",
+      "tone": "blue"
+    }
+  ],
+  "branches": [
+    {
+      "title": "并发安全路线（_resolve_parents）",
+      "detail": "3.15.3 抢子模块锁前先解析祖先包，根治 gh-83065 与 gh-159963 父子死锁",
+      "tone": "green"
+    },
+    {
+      "title": "冷启动路线（PEP 810 + 冻结模块）",
+      "detail": "15 个冻结标准库压底盘 + lazy / __lazy_modules__ 跳过冷路径，热路径零开销",
+      "tone": "blue"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "核心判断",
+      "text": "PEP 810 放弃侵入 dict 全局查找，用显式代理加字典观察者换取了零热路径税与可控生态演进。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：CPython 3.15.3 源码与 PEP 302 / 420 / 451 / 552 / 690 / 810。"
+}

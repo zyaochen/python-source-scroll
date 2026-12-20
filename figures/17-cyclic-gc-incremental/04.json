@@ -1,0 +1,39 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "三代晋升靠 25% 满代门槛避免全堆二次方退化",
+  "subtitle": "CPython 3.15.3 恢复三代分代链表 (2000,10,10)，以 long_lived_pending >= total/4 控住摊还复杂度",
+  "badge": "分代拓扑",
+  "width": 1140,
+  "body_height": 470,
+  "nodes": [
+    {"id": "g0", "label": "Gen 0 幼年代", "tag": "threshold = 2000", "angle": -90, "tone": "green", "icon": "bolt"},
+    {"id": "g1", "label": "Gen 1 中年代", "tag": "threshold = 10", "angle": -18, "tone": "blue", "icon": "server"},
+    {"id": "g2", "label": "Gen 2 老年代", "tag": "threshold = 10 + 25%", "angle": 54, "tone": "amber", "icon": "clock"},
+    {"id": "perm", "label": "permanent_gen", "tag": "gc.freeze() 永久隔离", "angle": 126, "tone": "purple", "icon": "crown"},
+    {"id": "fl", "label": "FreeLists", "tag": "满代后清空还 Arena", "angle": 198, "tone": "slate", "icon": "server"}
+  ],
+  "groups": [
+    {"label": "自动分代晋升域（每次合并更年轻代）", "members": ["g0", "g1", "g2"], "tone": "blue"},
+    {"label": "免扫与内存释放协同域", "members": ["perm", "fl"], "tone": "purple"}
+  ],
+  "edges": [
+    {"from": "g0", "to": "g1", "label": "存活晋升，gen1.count++", "tone": "green", "curve": -16},
+    {"from": "g1", "to": "g2", "label": "pending += 存活数", "tone": "blue", "curve": -16},
+    {"from": "g2", "to": "fl", "label": "Gen2 结束调 ClearAllFreeLists", "tone": "amber", "curve": 16},
+    {"from": "g2", "to": "perm", "label": "gc.freeze() 移出扫描集", "tone": "purple", "dashed": true, "curve": 18}
+  ],
+  "side_notes": [
+    {
+      "title": "25% 护栏算例（calc/17.py）",
+      "text": "堆从 10 万长至 1,000 万容器：无护栏固定 7 万步长需 141 次全扫（7.15 亿次访问）；加 25% 护栏仅 21 次（5,287 万次，快 13.5 倍，渐近 5.0x）。",
+      "tone": "blue"
+    },
+    {
+      "title": "单次停顿代价",
+      "text": "护栏只降摊还总量，不减单次扫描体积：1,000 万容器按 220 ns/对象算仍停顿 2.2 s，须靠 gc.freeze() 将启动态移入 permanent_gen。",
+      "tone": "amber"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Python/gc.c:1360-1658 与 Python/gc_gil.c；Martin von Löwis (2008)。"
+}

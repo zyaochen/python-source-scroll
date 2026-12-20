@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "排查线上 RSS 居高不下先定归属域再选分配器调优",
+  "subtitle": "按 Python 活对象与容器 RSS 差值定位真泄漏、pymalloc 钉死、libc 碎片或 mimalloc 延迟归还",
+  "badge": "排障决策树",
+  "width": 1160,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "tracemalloc / gc 统计的 Python 活对象是否随 RSS 同斜率增长？"},
+    {"id": "o_leak", "kind": "recommend", "label": "先修 Python 代码引用泄漏", "detail": "用 tracemalloc Snapshot diff 或 objgraph 追全局缓存、闭包与 traceback 循环", "tone": "red"},
+    {"id": "q2", "kind": "question", "label": "Python 堆平稳：Memray --native 显示大头在 >512 B / C 扩展 malloc？"},
+    {"id": "o_jem", "kind": "recommend", "label": "LD_PRELOAD jemalloc（或压 MALLOC_ARENA_MAX）", "detail": "配 background_thread:true,dirty_decay_ms:1000；Alpine/musl 场景优先切 jemalloc", "tone": "green"},
+    {"id": "q3", "kind": "question", "label": "主要在 pymalloc：sys._debugmallocstats() 见大量低占用 1 MiB Arena？"},
+    {"id": "o_pym", "kind": "recommend", "label": "隔离长短命对象或试 PYTHONMALLOC=mimalloc", "detail": "短命批处理放子进程退出即还 OS；或评估 mimalloc 64 KiB 页级归还", "tone": "blue"},
+    {"id": "o_mi", "kind": "recommend", "label": "已在 mimalloc / 3.15t：核查 purge_delay 与 QSBR", "detail": "先设 MIMALLOC_SHOW_STATS=1 看 committed/reserved；极端受限容器才收窄 purge_delay", "tone": "teal"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：切 jemalloc 后仍调 ctypes malloc_trim(0)", "detail": "符号不匹配或绕过主分配器可致崩溃或无效；也勿盲设 MIMALLOC_PURGE_DELAY=0 换吞吐崩塌", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_leak", "label": "是（真泄漏）", "tone": "red"},
+    {"from": "q1", "to": "q2", "label": "否（分配器留存）", "tone": "blue"},
+    {"from": "q2", "to": "o_jem", "label": "是（原生/大块）", "tone": "green"},
+    {"from": "q2", "to": "q3", "label": "否（小对象池）", "tone": "amber"},
+    {"from": "q3", "to": "o_pym", "label": "是（Arena 钉死）", "tone": "blue"},
+    {"from": "q3", "to": "o_mi", "label": "否（mimalloc 延迟）", "tone": "teal"},
+    {"from": "o_jem", "to": "warn", "label": "线上红线", "tone": "red"}
+  ],
+  "note": "依据 CPython 3.15.3 Objects/obmalloc.c、Dask 内存治理指南、BetterUp 实践与 #135153 实测。"
+}

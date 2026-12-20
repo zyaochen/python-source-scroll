@@ -1,0 +1,65 @@
+{
+  "type": "log_tape",
+  "title": "PyLazyImportObject 以 72 B 代理链延后加载",
+  "subtitle": "LP64 下 Objects/lazyimportobject.c 的对象剖面：标准构建 16 B GC 头 + 56 B 对象，无 GIL 构建 32 B 头 + 40 B 载荷",
+  "badge": "内存剖面",
+  "width": 1220,
+  "panels": [
+    {
+      "label": "(a) 标准构建（!Py_GIL_DISABLED）根占位符：16 B PyGC_Head + 56 B 对象 = 72 B",
+      "replicas": [
+        {
+          "label": "Root 根占位符",
+          "role": "72 B 总计",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 6,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "PyGC_Head (16 B)", "state": "committed"},
+            {"idx": 2, "term": 16, "cmd": "Obj HEAD (16 B)", "state": "committed"},
+            {"idx": 3, "term": 32, "cmd": "lz_builtins (8 B)", "state": "committed"},
+            {"idx": 4, "term": 40, "cmd": "lz_from str (8 B)", "state": "committed"},
+            {"idx": 5, "term": 48, "cmd": "lz_attr (8 B)", "state": "committed"},
+            {"idx": 6, "term": 56, "cmd": "code+off+act (16 B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "Projection 投影",
+          "role": "from a import b",
+          "icon": "server",
+          "tone": "teal",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "GC+Obj HEAD (32 B)", "state": "committed"},
+            {"idx": 2, "term": 32, "cmd": "builtins=NULL (8 B)", "state": "committed"},
+            {"idx": 3, "term": 40, "cmd": "lz_from=Root (8 B)", "state": "committed"},
+            {"idx": 4, "term": 48, "cmd": "lz_attr='b' (8 B)", "state": "committed"},
+            {"idx": 5, "term": 56, "cmd": "code+off+act (16 B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "1,000 个未触发代理仅占 70.31 KiB，对比立即加载 1,000 个 80 KiB 模块（78.12 MiB）节省 99.91% 堆内存"
+    },
+    {
+      "label": "(b) Free-Threaded 构建（Py_GIL_DISABLED）：免去 PyGC_Head，32 B 对象头 + 40 B 载荷仍恰为 72 B",
+      "replicas": [
+        {
+          "label": "FT 占位符",
+          "role": "72 B 总计",
+          "icon": "bolt",
+          "tone": "green",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "FT Obj HEAD (32 B)", "state": "committed"},
+            {"idx": 2, "term": 32, "cmd": "lz_builtins (8 B)", "state": "committed"},
+            {"idx": 3, "term": 40, "cmd": "lz_from (8 B)", "state": "committed"},
+            {"idx": 4, "term": 48, "cmd": "lz_attr (8 B)", "state": "committed"},
+            {"idx": 5, "term": 56, "cmd": "code+off+act (16 B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "lz_code 与 lz_instr_offset 记录声明源码位置，首次使用报错时借 PyCode_Addr2Line 拼回完整异常链"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Objects/lazyimportobject.c:17-31 与 Include/object.h；算例见 calc/19.py。"
+}

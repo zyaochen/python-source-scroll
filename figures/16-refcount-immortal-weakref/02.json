@@ -1,0 +1,49 @@
+{
+  "type": "log_tape",
+  "title": "64 位 PyObject 头部拆解常规与无 GIL 计数域",
+  "subtitle": "LP64 下 Include/object.h 将 8 B 计数词切为 32 位计数加标志位，无 GIL 则拆成双段原子计数",
+  "badge": "对象头剖面",
+  "width": 1140,
+  "panels": [
+    {
+      "label": "(a) 标准 GIL 构建（!Py_GIL_DISABLED，LP64 小端）：16 B 头部，ob_refcnt 占低 32 位（4 B）",
+      "replicas": [
+        {
+          "label": "PyObject",
+          "role": "16 B 头部",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "ob_refcnt (4 B)", "state": "committed"},
+            {"idx": 2, "term": 4, "cmd": "ob_overflow (2 B)", "state": "committed"},
+            {"idx": 3, "term": 6, "cmd": "ob_flags (2 B)", "state": "committed"},
+            {"idx": 4, "term": 8, "cmd": "ob_type * (8 B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "ob_flags 携带 _Py_IMMORTAL_FLAGS (1<<0) 与 _Py_STATICALLY_ALLOCATED_FLAG (1<<2)；单次 INCREF 改写首 4 B"
+    },
+    {
+      "label": "(b) 无 GIL 构建（Py_GIL_DISABLED，LP64）：32 B 头部，拆分归属线程本地计数与跨线程共享计数",
+      "replicas": [
+        {
+          "label": "PyObject",
+          "role": "32 B 头部",
+          "icon": "bolt",
+          "tone": "blue",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "ob_tid (8 B)", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "flags+mutex+gc (4 B)", "state": "committed"},
+            {"idx": 3, "term": 12, "cmd": "ob_ref_local (4 B)", "state": "committed"},
+            {"idx": 4, "term": 16, "cmd": "ob_ref_shared (8 B)", "state": "committed"},
+            {"idx": 5, "term": 24, "cmd": "ob_type * (8 B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "归属线程非原子读写 ob_ref_local；异线程原子增减 ob_ref_shared（低 2 位存 MERGED/QUEUED 等状态）"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Include/object.h:127-168 与 Include/refcount.h:78-93。"
+}

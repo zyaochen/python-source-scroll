@@ -1,0 +1,107 @@
+{
+  "type": "quorum_ring",
+  "title": "venv 借 pyvenv.cfg 共享标准库并隔离 site 目录",
+  "subtitle": "0.05 MiB 轻量骨架通过 sys.prefix 与 sys.base_prefix 切分共享层与隔离边界",
+  "badge": "PEP 405 + PEP 668 + sysconfig",
+  "width": 1240,
+  "body_height": 540,
+  "mode": "quorum",
+  "center_label": "sys.path 视图",
+  "center_sub": "venv 优先 + 共享 stdlib",
+  "nodes": [
+    {
+      "id": "stdlib",
+      "label": "base stdlib",
+      "tag": "base_prefix",
+      "angle": 150,
+      "tone": "blue",
+      "icon": "server"
+    },
+    {
+      "id": "dynload",
+      "label": "lib-dynload",
+      "tag": "base_exec_prefix",
+      "angle": 210,
+      "tone": "blue",
+      "icon": "bolt"
+    },
+    {
+      "id": "venv_site",
+      "label": "venv site",
+      "tag": "sys.prefix",
+      "angle": 90,
+      "tone": "green",
+      "icon": "crown"
+    },
+    {
+      "id": "pyvenv",
+      "label": "pyvenv.cfg",
+      "tag": "0.05 MiB 骨架",
+      "angle": 270,
+      "tone": "green",
+      "icon": "clock"
+    },
+    {
+      "id": "sys_site",
+      "label": "系统 site",
+      "tag": "PEP 668 锁",
+      "angle": 30,
+      "tone": "red",
+      "icon": "crash"
+    },
+    {
+      "id": "user_site",
+      "label": "~/.local",
+      "tag": "USER_SITE=False",
+      "angle": 330,
+      "tone": "amber",
+      "icon": "zzz"
+    }
+  ],
+  "groups": [
+    {
+      "label": "只读共享层（约 120 MiB 基础安装）",
+      "members": ["stdlib", "dynload"],
+      "tone": "blue"
+    },
+    {
+      "label": "venv 专属隔离层（scheme='venv'）",
+      "members": ["venv_site", "pyvenv"],
+      "tone": "green"
+    },
+    {
+      "label": "默认屏蔽区（防环境污染）",
+      "members": ["sys_site", "user_site"],
+      "tone": "red"
+    }
+  ],
+  "edges": [
+    {
+      "from": "pyvenv",
+      "to": "stdlib",
+      "label": "home= 指回基础",
+      "tone": "blue"
+    },
+    {
+      "from": "pyvenv",
+      "to": "venv_site",
+      "label": "site.py 优先注入",
+      "tone": "green"
+    },
+    {
+      "from": "venv_site",
+      "to": "sys_site",
+      "label": "默认阻断",
+      "tone": "red",
+      "dashed": true
+    }
+  ],
+  "side_notes": [
+    {
+      "title": "Python 3.15 变化",
+      "text": "POSIX venv 直接建独立 platlib 目录（gh-133951），不再依赖 lib64 -> lib 软链；无 GIL 构建目录带 t 后缀（python3.15t）。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：CPython 3.15.3 Lib/venv/__init__.py、Lib/sysconfig/__init__.py、PEP 405 与 PEP 668"
+}

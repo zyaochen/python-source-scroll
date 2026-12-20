@@ -1,0 +1,29 @@
+{
+  "type": "spacetime",
+  "title": "Tachyon 靠锚点帧缓存实现百万赫兹无锁采样",
+  "subtitle": "Modules/_remote_debugging/frame_cache.c 结合 PyThreadState.last_profiled_frame 与递增序列号跳过重复帧遍历",
+  "badge": "采样时序",
+  "width": 1140,
+  "lane_height": 98,
+  "nodes": [
+    {"id": "tach", "label": "Tachyon 采样进程", "role": "RemoteUnwinder + FrameCache", "tone": "blue", "icon": "bolt"},
+    {"id": "os", "label": "OS 跨进程内存 API", "role": "process_vm_readv / mach_vm", "tone": "amber", "icon": "clock"},
+    {"id": "tgt", "label": "目标 CPython 3.15", "role": ".PyRuntime / datastack_chunk", "tone": "green", "icon": "server"}
+  ],
+  "events": [
+    {"node": "tach", "t": 1.0, "kind": "dot", "label": "解析 .PyRuntime 校验 xdebugpy", "tone": "blue"},
+    {"node": "tgt", "t": 4.2, "t2": 5.8, "kind": "gc_pause", "label": "帧弹出触发 UpdateLastProfiledFrame", "pos": "above", "tone": "green"},
+    {"node": "tach", "t": 8.6, "kind": "dot", "label": "命中缓存：仅读顶层增量帧", "tone": "blue"}
+  ],
+  "messages": [
+    {"from": "tach", "to": "os", "t1": 1.6, "t2": 2.4, "label": "copy_stack_chunks 整块读栈", "mono": true, "tone": "blue"},
+    {"from": "os", "to": "tgt", "t1": 2.5, "t2": 3.3, "label": "无锁零停顿读 _PyStackChunk", "mono": true, "tone": "amber"},
+    {"from": "tach", "to": "tgt", "t1": 3.5, "t2": 4.1, "label": "写入 last_profiled_frame 锚点", "mono": true, "tone": "blue"},
+    {"from": "tach", "to": "os", "t1": 6.4, "t2": 7.2, "label": "16 B 合并读 frame + seq", "mono": true, "tone": "blue"},
+    {"from": "tgt", "to": "tach", "t1": 7.3, "t2": 8.2, "label": "校验 entry.seq + pops == anchor.seq", "mono": true, "tone": "green"}
+  ],
+  "callouts": [
+    {"node": "tgt", "t": 5.0, "text": "仅当被弹出帧恰好等于 last_profiled_frame 时才更新指针并递增 seq，正常执行几乎零开销。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "源码锚点：CPython 3.15.3 Include/internal/pycore_interpframe.h 与 Modules/_remote_debugging/frame_cache.c（32 线程×1024 帧）。"
+}

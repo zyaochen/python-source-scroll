@@ -1,0 +1,116 @@
+{
+  "type": "state_machine",
+  "title": "PubGrub 用冲突子句学习剪枝取代盲目回溯求解",
+  "subtitle": "对照 CDCL 风格不兼容子句推演与非按序回跳，将三层菱形冲突从 240,000 轮压至约 12 步",
+  "badge": "PubGrub (uv) vs resolvelib (pip)",
+  "width": 1220,
+  "row_height": 155,
+  "states": [
+    {
+      "id": "init",
+      "label": "1. 根约束入栈",
+      "sub": "虚拟 Root 包 + 锁/环境偏好",
+      "row": 0,
+      "col": 0,
+      "tone": "slate",
+      "icon": "server"
+    },
+    {
+      "id": "prop",
+      "label": "2. 单元传播",
+      "sub": "据不兼容子句推导必选/排除区间",
+      "row": 0,
+      "col": 1,
+      "tone": "blue",
+      "icon": "bolt"
+    },
+    {
+      "id": "decide",
+      "label": "3. 选冲突最多未定包",
+      "sub": "优先精确锁 == 与高冲突包；后台预取元数据",
+      "row": 0,
+      "col": 2,
+      "tone": "blue",
+      "icon": "clock"
+    },
+    {
+      "id": "conflict",
+      "label": "4. 冲突分析（CDCL）",
+      "sub": "归结学习整段版本区间 Incompatibility",
+      "row": 1,
+      "col": 1,
+      "tone": "red",
+      "icon": "crash"
+    },
+    {
+      "id": "unsat",
+      "label": "5a. 导出可读冲突树",
+      "sub": "子句归结至 Root，零盲试直接报错",
+      "row": 1,
+      "col": 0,
+      "tone": "amber",
+      "icon": "crash"
+    },
+    {
+      "id": "done",
+      "label": "5b. 收敛输出锁文件",
+      "sub": "跨平台分叉合并 -> uv.lock / pylock.toml",
+      "row": 1,
+      "col": 2,
+      "tone": "green",
+      "icon": "crown"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "init",
+      "to": "prop",
+      "label": "加载直接依赖",
+      "tone": "slate"
+    },
+    {
+      "from": "prop",
+      "to": "decide",
+      "label": "无冲突且仍有未定包",
+      "tone": "blue"
+    },
+    {
+      "from": "decide",
+      "to": "prop",
+      "label": "拉取 PEP 658/Range 元数据",
+      "tone": "blue",
+      "curve": -28
+    },
+    {
+      "from": "prop",
+      "to": "conflict",
+      "label": "区间交集为空",
+      "tone": "red"
+    },
+    {
+      "from": "conflict",
+      "to": "prop",
+      "label": "非按序回跳（剪掉整段无效版本）",
+      "tone": "green",
+      "curve": 30
+    },
+    {
+      "from": "conflict",
+      "to": "unsat",
+      "label": "推导出 Root 矛盾",
+      "tone": "amber"
+    },
+    {
+      "from": "decide",
+      "to": "done",
+      "label": "全部依赖已收敛",
+      "tone": "green"
+    }
+  ],
+  "guards_title": "剪枝核心对比（calc/21.py 三层菱形 40×50×120 模型）",
+  "guards": [
+    "pip (resolvelib) 缺整段版本子句学习，最坏笛卡尔积 240,000 轮 > limit_how_complex_resolution_can_be (200,000)，直接报 ResolutionTooDeep",
+    "PubGrub 将 {pkg_c >= 1.0, core < 2.0} 合并为单条不兼容子句并跨层回跳，约 12 步收敛或证伪（缩减 20,000x）"
+  ],
+  "note": "来源：Dart PubGrub solver.md、pypa/pip resolver.py (200,000 轮上限)、uv concepts/resolution 与 calc/21.py"
+}

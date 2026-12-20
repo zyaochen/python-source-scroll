@@ -1,0 +1,32 @@
+{
+  "type": "spacetime",
+  "title": "一次 import 穿过缓存、meta_path 与两阶段加载",
+  "subtitle": "Lib/importlib/_bootstrap.py 与 _bootstrap_external.py 按缓存优先、父包先行、先挂表后执行的顺序完成导入",
+  "badge": "导入时序",
+  "width": 1140,
+  "lane_height": 88,
+  "nodes": [
+    {"id": "caller", "label": "IMPORT_NAME", "role": "_find_and_load", "tone": "blue", "icon": "bolt"},
+    {"id": "mods", "label": "sys.modules", "role": "全局模块缓存表", "tone": "amber", "icon": "server"},
+    {"id": "meta", "label": "sys.meta_path", "role": "Builtin/Frozen/Path", "tone": "teal", "icon": "clock"},
+    {"id": "loader", "label": "FileFinder/Loader", "role": "spec 与 exec_module", "tone": "green", "icon": "server"}
+  ],
+  "events": [
+    {"node": "caller", "t": 1.0, "kind": "dot", "label": "查 sys.modules", "tone": "blue"},
+    {"node": "meta", "t": 3.2, "t2": 4.8, "kind": "gc_pause", "label": "持全局导入锁调 find_spec", "pos": "above", "tone": "amber"},
+    {"node": "mods", "t": 6.0, "kind": "dot", "label": "挂入空壳(_initializing=True)", "tone": "red"},
+    {"node": "loader", "t": 6.6, "t2": 8.4, "kind": "gc_pause", "label": "校验 .pyc 16 B 头并 exec", "pos": "above", "tone": "green"},
+    {"node": "mods", "t": 9.0, "kind": "dot", "label": "置 _initializing=False", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "caller", "to": "mods", "t1": 1.1, "t2": 1.8, "label": "未命中 -> _resolve_parents + 取锁", "mono": true, "tone": "blue"},
+    {"from": "caller", "to": "meta", "t1": 2.2, "t2": 3.1, "label": "依次查 Builtin / Frozen / PathFinder", "mono": true, "tone": "teal"},
+    {"from": "meta", "to": "loader", "t1": 4.0, "t2": 4.8, "label": "查 path_importer_cache -> ModuleSpec", "mono": true, "tone": "green"},
+    {"from": "loader", "to": "mods", "t1": 5.2, "t2": 6.0, "label": "module_from_spec 后立即注册", "mono": true, "tone": "red"},
+    {"from": "loader", "to": "caller", "t1": 8.5, "t2": 9.3, "label": "exec_module 完成并挂父包属性", "mono": true, "tone": "green"}
+  ],
+  "callouts": [
+    {"node": "mods", "t": 6.3, "text": "先入 sys.modules 再执行代码是循环导入不死循环的前提，也是半初始化对象的直接来源。", "side": "bottom", "tone": "amber"}
+  ],
+  "note": "源码锚点：CPython 3.15.3 Lib/importlib/_bootstrap.py (_find_and_load / _load_unlocked) 与 _bootstrap_external.py。"
+}

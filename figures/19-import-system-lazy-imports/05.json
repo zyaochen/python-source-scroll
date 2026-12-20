@@ -1,0 +1,61 @@
+{
+  "type": "matrix_diff",
+  "title": "源码、pyc、冻结模块与 deepfreeze 启动代价对照",
+  "subtitle": "从磁盘编译到内存反序列化再到静态 C 代码对象，横跨 Python 3.10 至 3.15 的启动路径权衡",
+  "badge": "启动对照",
+  "width": 1180,
+  "name_col_width": 196,
+  "name_col_title": "加载路径",
+  "columns": ["磁盘与解析步骤", "启动耗时特征", "构建与二进制成本", "3.15 现状与边界"],
+  "rows": [
+    {
+      "name": ".py 源码编译",
+      "subtitle": "无有效 .pyc 时",
+      "badge": "最慢兜底",
+      "tone": "red",
+      "cells": [
+        "stat + open + read + PEG 解析 + AST 编译 + marshal 写盘",
+        "单模块数毫秒级，冷容器无写权限时每次重启重编",
+        "零编译期开销；但产生运行期 CPU 与写盘抖动",
+        "生产镜像应在构建期 python -m compileall 预热"
+      ]
+    },
+    {
+      "name": ".pyc 字节码缓存",
+      "subtitle": "PEP 552 16 B 头",
+      "badge": "应用主力",
+      "tone": "amber",
+      "cells": [
+        "stat 校验 mtime/size 或 SipHash + read + marshal 反序列化",
+        "单标准库模块约 0.48 ms，受目录层数与网络盘影响",
+        "16 B 固定头 + 字节码体积；兼容 checked/unchecked-hash",
+        "业务与第三方包默认路径；配合 compileall 提速"
+      ]
+    },
+    {
+      "name": "Frozen 冻结模块",
+      "subtitle": "Python/frozen.c",
+      "badge": "3.15 默认",
+      "tone": "blue",
+      "cells": [
+        "零磁盘 stat/open；查静态 _frozen 表 + 内存 marshal 解包",
+        "11 个启动模块约省 3.74 ms（-12.8%），吻合 10%–15% 收益",
+        "3 引导 + 15 标准库 + 11 测试模块；构建轻量可维护",
+        "默认启用；支持 -X frozen_modules=off 调试标准库"
+      ]
+    },
+    {
+      "name": "deepfreeze 静态对象",
+      "subtitle": "3.11 引入 / 3.13 移除",
+      "badge": "已废弃",
+      "tone": "slate",
+      "cells": [
+        "直接映射静态 C PyCodeObject，跳过 marshal 反序列化",
+        "相对普通冻结再省启动，但移除前整体基准略慢且妨碍优化",
+        "占常规构建 25%–30%、debug 构建 60%–75% 时间，难兼容 make",
+        "gh-108716 于 3.13 移除：代码对象在 VM 内可变不适合固化"
+      ]
+    }
+  ],
+  "note": "来源：CPython 3.15.3 Python/frozen.c、Doc/whatsnew/3.11.rst、cpython#108716 与 calc/19.py。"
+}

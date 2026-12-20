@@ -1,0 +1,48 @@
+{
+  "type": "log_tape",
+  "title": "PEP 697 负 basicsize 与 PyObject_GetTypeData 隔开对象头",
+  "subtitle": "同一 abi3t 二进制在 16 B GIL 头与 32 B 无 GIL 头下动态计算基类偏移，避免编译期写死 sizeof(PyObject)",
+  "badge": "内存剖面",
+  "width": 1160,
+  "panels": [
+    {
+      "label": "(a) 标准 GIL 构建（!Py_GIL_DISABLED）：object 基类 16 B，CustomObjectData 位于偏移 +16 B（含子类共 56 B）",
+      "replicas": [
+        {
+          "label": "Sub(Custom)",
+          "role": "56 B 实例",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "PyObject 头 (16 B)", "state": "committed"},
+            {"idx": 2, "term": 16, "cmd": "CustomData (24 B)", "state": "committed"},
+            {"idx": 3, "term": 40, "cmd": "Sub.a slot (8 B)", "state": "normal"},
+            {"idx": 4, "term": 48, "cmd": "Sub.b slot (8 B)", "state": "normal"}
+          ]
+        }
+      ],
+      "callout": "PyObject_GetTypeData(obj, CustomType) 返回 (char*)obj + _align_up(16) = +16 B，精准命中 CustomData"
+    },
+    {
+      "label": "(b) 无 GIL 构建（Py_GIL_DISABLED）：object 基类 32 B，同一二进制自动落至偏移 +32 B（含子类共 72 B）",
+      "replicas": [
+        {
+          "label": "Sub(Custom)",
+          "role": "72 B 实例",
+          "icon": "bolt",
+          "tone": "blue",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "PyObject 头 (32 B)", "state": "committed"},
+            {"idx": 2, "term": 32, "cmd": "CustomData (24 B)", "state": "committed"},
+            {"idx": 3, "term": 56, "cmd": "Sub.a slot (8 B)", "state": "conflict"},
+            {"idx": 4, "term": 64, "cmd": "Sub.b slot (8 B)", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "高危误用：若误传 Py_TYPE(obj)（即 Sub）而非 CustomType，返回偏移 +56 B 直接越界覆盖子类 __slots__"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Objects/typeobject.c:6202 PyObject_GetTypeData_DuringGC 与 Doc/howto/abi3t-migration.rst；算例见 calc/20.py。"
+}

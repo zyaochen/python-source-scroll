@@ -1,0 +1,29 @@
+{
+  "type": "spacetime",
+  "title": "Pre-fork 子进程仅读共享对象仍触发 CoW 页复制",
+  "subtitle": "读一次 Python 共享对象会改写 4 B ob_refcnt，在 4 KiB 内存页下产生 1,024 倍写放大",
+  "badge": "CoW 时序",
+  "width": 1140,
+  "lane_height": 94,
+  "nodes": [
+    {"id": "parent", "label": "Master 进程", "role": "预加载 256 MiB 对象图", "tone": "blue", "icon": "crown"},
+    {"id": "kernel", "label": "OS 虚拟内存", "role": "4 KiB 只读 CoW 页表", "tone": "amber", "icon": "clock"},
+    {"id": "w1", "label": "Worker 1..16", "role": "fork 后仅读配置与模块", "tone": "red", "icon": "server"}
+  ],
+  "events": [
+    {"node": "parent", "t": 1.0, "kind": "dot", "label": "加载代码与只读表", "tone": "blue"},
+    {"node": "kernel", "t": 2.8, "kind": "dot", "label": "页表标只读共享", "tone": "amber"},
+    {"node": "w1", "t": 4.4, "kind": "dot", "label": "仅读访问触发 Py_INCREF", "tone": "red"},
+    {"node": "kernel", "t": 6.4, "t2": 8.0, "kind": "gc_pause", "label": "Page Fault 复制整 4 KiB 页", "pos": "above", "tone": "red"},
+    {"node": "w1", "t": 8.8, "kind": "dot", "label": "共享页变 16 份私有副本", "tone": "red"}
+  ],
+  "messages": [
+    {"from": "parent", "to": "kernel", "t1": 1.4, "t2": 2.6, "label": "os.fork() 继承只读映射", "mono": true, "tone": "blue"},
+    {"from": "w1", "to": "kernel", "t1": 4.6, "t2": 5.8, "label": "写 4 B ob_refcnt / PyGC_Head", "mono": true, "tone": "red"},
+    {"from": "kernel", "to": "w1", "t1": 8.1, "t2": 8.7, "label": "映射私有物理页（+4 KiB）", "mono": true, "tone": "amber"}
+  ],
+  "callouts": [
+    {"node": "kernel", "t": 6.8, "text": "每 4 KiB 页装 64 个对象时，仅读 5% 对象即有 96.25% 概率弄脏整页，16 路多耗 3,942.4 MiB。", "side": "bottom", "tone": "red"}
+  ],
+  "note": "机制锚点：CPython 3.15.3 Include/refcount.h、Python/gc.c 与 calc/16.py 写放大算例。"
+}

@@ -1,0 +1,73 @@
+{
+  "type": "matrix_diff",
+  "title": "五类 CPython 分配器方案在吞吐与 RSS 归还上的取舍",
+  "subtitle": "对照 CPython 3.15.3 三域路由、多线程扩展性、物理页归还粒度与容器部署边界",
+  "badge": "分配器对照",
+  "width": 1180,
+  "name_col_width": 208,
+  "name_col_title": "分配器配置",
+  "columns": ["三域路由 (RAW/MEM/OBJ)", "归还 OS 粒度与机制", "多线程与 RSS 表现", "推荐场景与红线"],
+  "rows": [
+    {
+      "name": "pymalloc + glibc",
+      "subtitle": "标准构建默认",
+      "badge": "通用基线",
+      "tone": "amber",
+      "cells": [
+        "RAW: glibc；MEM/OBJ ≤512 B: pymalloc",
+        "1 MiB Arena 全空 munmap；>512 B 靠 glibc",
+        "单线程快；8×核数 glibc arena 易致 RSS 阶梯留存",
+        "常规服务；突发原生缓冲场景建议限 MALLOC_ARENA_MAX"
+      ]
+    },
+    {
+      "name": "pymalloc + jemalloc",
+      "subtitle": "LD_PRELOAD 替换 libc",
+      "badge": "降 RSS 首选",
+      "tone": "green",
+      "cells": [
+        "RAW 与 >512 B 走 jemalloc；≤512 B 走 pymalloc",
+        "pymalloc 1 MiB + jemalloc 后台 dirty_decay",
+        "原生/Arrow/Celery 场景可降峰值 RSS 30%–40%",
+        "长驻网关、异步 I/O 与大块原生缓冲；禁调 malloc_trim"
+      ]
+    },
+    {
+      "name": "标准构建 mimalloc",
+      "subtitle": "PYTHONMALLOC=mimalloc",
+      "badge": "可选统一堆",
+      "tone": "teal",
+      "cells": [
+        "3.15.3 下 RAW/MEM/OBJ 全域走 mimalloc v2.5.2",
+        "64 KiB 页级延迟 MADV_DONTNEED (10/100 ms)",
+        "免 1 MiB 钉死；bench_tomllib RSS 94 MB vs 70 MB",
+        "需验证 1 GiB 虚存预留与容器 RLIMIT_AS 兼容性"
+      ]
+    },
+    {
+      "name": "3.15t 无 GIL mimalloc",
+      "subtitle": "--disable-gil 强制",
+      "badge": "多核必选",
+      "tone": "blue",
+      "cells": [
+        "RAW/MEM/OBJ 强制 mimalloc（含每线程 4 堆）",
+        "经 QSBR 宽限期后页级 MADV_DONTNEED 归还",
+        "消除分配锁争用；多堆+32 B 头致 RSS 增 15%–20%+",
+        "真多核并发服务；仅接受 default/debug/mimalloc"
+      ]
+    },
+    {
+      "name": "PYTHONMALLOC=malloc",
+      "subtitle": "禁用 pymalloc",
+      "badge": "诊断/排障",
+      "tone": "slate",
+      "cells": [
+        "RAW/MEM/OBJ 全部透传至系统 malloc",
+        "完全取决于底层 glibc / jemalloc / ASan",
+        "小对象吞吐下降，但彻底消除 pymalloc 池化掩蔽",
+        "配合 Valgrind / ASan / jemalloc prof 精确定位泄漏"
+      ]
+    }
+  ],
+  "note": "来源：CPython 3.15.3 Objects/obmalloc.c、#135153 基准、Zapier 与 BetterUp 生产实测。"
+}

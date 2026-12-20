@@ -1,0 +1,39 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "扩展遗漏 tp_traverse 会让跨界循环对 GC 隐身",
+  "subtitle": "Pydantic V2 / PyO3 与 C 堆类型缺省 Py_VISIT 时，subtract_refs 少减边，残余 gc_refs > 0 永久存活",
+  "badge": "泄漏环剖面",
+  "width": 1140,
+  "body_height": 470,
+  "nodes": [
+    {"id": "cls", "label": "动态 BaseModel", "tag": "PyTypeObject (Python)", "angle": -90, "tone": "blue", "icon": "crown"},
+    {"id": "ser", "label": "SchemaSerializer", "tag": "PyO3 Rust 结构体", "angle": -18, "tone": "red", "icon": "crash"},
+    {"id": "field", "label": "GeneralFields / Enum", "tag": "内部持有 Py<PyAny>", "angle": 54, "tone": "red", "icon": "crash"},
+    {"id": "err", "label": "ValidationError", "tag": "Traceback 持栈帧", "angle": 126, "tone": "amber", "icon": "clock"},
+    {"id": "gc", "label": "subtract_refs()", "tag": "依赖 tp_traverse 报边", "angle": 198, "tone": "green", "icon": "bolt"}
+  ],
+  "groups": [
+    {"label": "跨 Rust/Python 不可见循环边（缺 tp_traverse）", "members": ["cls", "ser", "field"], "tone": "red"},
+    {"label": "异常帧闭环与 GC 探针边界", "members": ["err", "gc"], "tone": "amber"}
+  ],
+  "edges": [
+    {"from": "cls", "to": "ser", "label": "__pydantic_serializer__", "tone": "blue", "curve": -16},
+    {"from": "ser", "to": "field", "label": "Rust Vec / 枚举字段", "tone": "red", "curve": -14},
+    {"from": "field", "to": "cls", "label": "缺 Py_VISIT -> 少减 1", "tone": "red", "dashed": true, "curve": 18},
+    {"from": "gc", "to": "cls", "label": "误判 gc_refs = 1 仍可达", "tone": "amber", "curve": 16}
+  ],
+  "side_notes": [
+    {
+      "title": "为什么只需补 tp_traverse",
+      "text": "不可变扩展对象（类比 tuple）只需正确实现 tp_traverse（PyO3 __traverse__）报出全部持有引用；只要环上另有 Python 类等可变对象提供 tp_clear 即可破环。",
+      "tone": "green"
+    },
+    {
+      "title": "真实复发教训",
+      "text": "pydantic#5136（2023）补全主结构后，2026 年仍在 #13621 与 #14237 因新字段与 ValidationError 漏报边两度复发，须在 CI 用 WeakValueDictionary 回归检测。",
+      "tone": "red"
+    }
+  ],
+  "note": "来源：pydantic#5136 / pydantic-core#416、pydantic#13621/#13624/#14237/#14253 与 cpython#87138。"
+}

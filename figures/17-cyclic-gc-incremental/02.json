@@ -1,0 +1,72 @@
+{
+  "type": "log_tape",
+  "title": "无 GIL 砍掉 PyGC_Head 抵消了容器头扩张",
+  "subtitle": "LP64 下标准构建 16 B PyGC_Head + 16 B PyObject 与无 GIL 32 B PyObject 同为 32 B",
+  "badge": "内存剖面",
+  "width": 1240,
+  "panels": [
+    {
+      "label": "(a) 标准构建（!Py_GIL_DISABLED）：GC 容器前挂 16 B PyGC_Head，总头 32 B（含预头实例 48 B）",
+      "replicas": [
+        {
+          "label": "GC 容器",
+          "role": "32 B 总头",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": -16, "cmd": "_gc_next (8 B)", "state": "committed"},
+            {"idx": 2, "term": -8, "cmd": "_gc_prev (8 B)", "state": "committed"},
+            {"idx": 3, "term": 0, "cmd": "ob_refcnt (8 B)", "state": "committed"},
+            {"idx": 4, "term": 8, "cmd": "ob_type * (8 B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "原子对象",
+          "role": "16 B 头",
+          "icon": "server",
+          "tone": "slate",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "ob_refcnt (8 B)", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "ob_type * (8 B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "1,000 万个追踪容器单 PyGC_Head 即占 152.59 MiB；_gc_prev 低 2 位存 FINALIZED(1) 与 COLLECTING(2)"
+    },
+    {
+      "label": "(b) 无 GIL 构建（Py_GIL_DISABLED）：取消 PyGC_Head，GC 容器总头仍 32 B（原子对象涨至 32 B）",
+      "replicas": [
+        {
+          "label": "GC 容器",
+          "role": "32 B (+0 B)",
+          "icon": "bolt",
+          "tone": "blue",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "ob_tid (8 B)", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "flags+mutex (3B)", "state": "committed"},
+            {"idx": 3, "term": 11, "cmd": "ob_gc_bits (1B)", "state": "committed"},
+            {"idx": 4, "term": 12, "cmd": "local+shared (12B)", "state": "committed"},
+            {"idx": 5, "term": 24, "cmd": "ob_type * (8 B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "类实例",
+          "role": "48 B (+0 B)",
+          "icon": "bolt",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": -16, "cmd": "PREHEADER (16 B)", "state": "committed"},
+            {"idx": 2, "term": 0, "cmd": "PyObject (32 B)", "state": "committed"},
+            {"idx": 3, "term": 32, "cmd": "inline values", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "GC 容器靠去掉 16 B PyGC_Head 抵消 16 B 头扩张；ob_gc_bits 承载 TRACKED/ALIVE/UNREACHABLE/FROZEN 等 7 位"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Include/internal/pycore_interp_structs.h、pycore_gc.h 与 pycore_object.h；算例见 calc/17.py。"
+}

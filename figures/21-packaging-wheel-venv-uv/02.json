@@ -1,0 +1,128 @@
+{
+  "type": "spacetime",
+  "title": "PEP 517 隔离构建把源码编译切分为受控钩子调用",
+  "subtitle": "读 pyproject.toml [build-system] 后建临时隔离 venv，逐段调用后端钩子产出静态元数据与 Wheel",
+  "badge": "PEP 517 / 518 / 621",
+  "width": 1220,
+  "lane_height": 100,
+  "nodes": [
+    {
+      "id": "fe",
+      "label": "前端 pip / uv",
+      "role": "解析 pyproject.toml",
+      "tone": "blue",
+      "icon": "server"
+    },
+    {
+      "id": "env",
+      "label": "隔离构建环境",
+      "role": "PEP 518 requires",
+      "tone": "slate",
+      "icon": "clock"
+    },
+    {
+      "id": "be",
+      "label": "构建后端",
+      "role": "hatch/maturin/meson",
+      "tone": "green",
+      "icon": "bolt"
+    },
+    {
+      "id": "out",
+      "label": "标准化产物",
+      "role": "METADATA + .whl",
+      "tone": "purple",
+      "icon": "crown"
+    }
+  ],
+  "messages": [
+    {
+      "from": "fe",
+      "to": "env",
+      "t1": 0.8,
+      "t2": 1.6,
+      "label": "1. 读 [build-system].requires 装临时 venv",
+      "tone": "blue"
+    },
+    {
+      "from": "fe",
+      "to": "be",
+      "t1": 2.2,
+      "t2": 3.0,
+      "label": "2. get_requires_for_build_wheel()",
+      "tone": "blue",
+      "mono": true
+    },
+    {
+      "from": "be",
+      "to": "env",
+      "t1": 3.4,
+      "t2": 4.2,
+      "label": "3. 补装动态构建依赖（Cython/cmake）",
+      "tone": "slate",
+      "dashed": true
+    },
+    {
+      "from": "fe",
+      "to": "be",
+      "t1": 4.8,
+      "t2": 5.6,
+      "label": "4. prepare_metadata_for_build_wheel()",
+      "tone": "green",
+      "mono": true
+    },
+    {
+      "from": "be",
+      "to": "out",
+      "t1": 6.0,
+      "t2": 6.8,
+      "label": "5. 输出 .dist-info/METADATA 供求解",
+      "tone": "purple"
+    },
+    {
+      "from": "fe",
+      "to": "be",
+      "t1": 7.3,
+      "t2": 8.1,
+      "label": "6. build_wheel(wheel_dir, metadata_dir)",
+      "tone": "green",
+      "mono": true
+    },
+    {
+      "from": "be",
+      "to": "out",
+      "t1": 8.4,
+      "t2": 9.2,
+      "label": "7. 产出 .whl + RECORD SHA-256",
+      "tone": "purple"
+    }
+  ],
+  "events": [
+    {
+      "node": "fe",
+      "t": 0.4,
+      "label": "无静态元数据时触发",
+      "tone": "amber",
+      "kind": "dot",
+      "pos": "above"
+    },
+    {
+      "node": "env",
+      "t": 9.6,
+      "label": "销毁临时 venv",
+      "tone": "slate",
+      "kind": "commit",
+      "pos": "below"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "be",
+      "t": 5.2,
+      "text": "若 sdist 已含 PKG-INFO 静态元数据或命中 PEP 658，可直接跳过整条构建链",
+      "side": "bottom",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：PEP 517 / PEP 518 / PEP 621；构建钩子仍在隔离进程内执行，--only-binary 可彻底禁用源码回退"
+}

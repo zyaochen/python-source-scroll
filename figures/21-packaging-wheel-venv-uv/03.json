@@ -1,0 +1,125 @@
+{
+  "type": "log_tape",
+  "title": "Wheel 尾部目录与 dist-info 支撑零下载读元数据",
+  "subtitle": "对照传统整包下载与 uv 借 ZIP 尾部 16 KiB Central Directory 精准 Range 读取 METADATA",
+  "badge": "PEP 427 + uv remote_metadata.rs",
+  "width": 1280,
+  "panels": [
+    {
+      "label": "1. Wheel (.whl) ZIP 物理字节布局（以 25 MiB 典型原生扩展包为例）",
+      "replicas": [
+        {
+          "label": "foo-1.2.whl",
+          "role": "PEP 427 ZIP",
+          "tone": "blue",
+          "commit_idx": 5,
+          "entries": [
+            {
+              "idx": 1,
+              "cmd": "pkg/*.py + .so",
+              "state": "normal"
+            },
+            {
+              "idx": 2,
+              "cmd": ".data/scripts",
+              "state": "normal"
+            },
+            {
+              "idx": 3,
+              "cmd": "dist-info/WHEEL",
+              "state": "committed"
+            },
+            {
+              "idx": 4,
+              "cmd": "METADATA 6-8K",
+              "state": "committed"
+            },
+            {
+              "idx": 5,
+              "cmd": "RECORD SHA256",
+              "state": "committed"
+            },
+            {
+              "idx": 6,
+              "cmd": "ZIP Dir 16 KiB",
+              "state": "committed"
+            }
+          ]
+        }
+      ],
+      "callout": "安装两步：先按 Root-Is-Purelib 解压到 purelib/platlib，再把 .data/* 散射至 sysconfig 七类路径"
+    },
+    {
+      "label": "2. 三种元数据获取路径的流量对比（120 个 25 MiB 候选版本，calc/21.py）",
+      "replicas": [
+        {
+          "label": "传统整包下载",
+          "role": "无 PEP 658/Range",
+          "tone": "red",
+          "entries": [
+            {
+              "idx": 1,
+              "cmd": "GET 25 MiB × 120",
+              "state": "conflict"
+            },
+            {
+              "idx": 2,
+              "cmd": "总计 3,000 MiB",
+              "state": "conflict"
+            },
+            {
+              "idx": 3,
+              "cmd": "750 MiB 包 1x",
+              "state": "conflict"
+            }
+          ]
+        },
+        {
+          "label": "uv HTTP Range",
+          "role": "Accept-Ranges",
+          "tone": "blue",
+          "entries": [
+            {
+              "idx": 1,
+              "cmd": "预取尾 16 KiB",
+              "state": "committed"
+            },
+            {
+              "idx": 2,
+              "cmd": "总计 2.81 MiB",
+              "state": "committed"
+            },
+            {
+              "idx": 3,
+              "cmd": "缩减 1,066.7x",
+              "state": "committed"
+            }
+          ]
+        },
+        {
+          "label": "PEP 658 侧车",
+          "role": ".whl.metadata",
+          "tone": "green",
+          "entries": [
+            {
+              "idx": 1,
+              "cmd": "GET 6 KiB × 120",
+              "state": "committed"
+            },
+            {
+              "idx": 2,
+              "cmd": "总计 0.70 MiB",
+              "state": "committed"
+            },
+            {
+              "idx": 3,
+              "cmd": "缩减 4,266.7x",
+              "state": "committed"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "note": "来源：PEP 427、PEP 658、astral-sh/uv crates/uv-client/src/remote_metadata.rs (CENTRAL_DIRECTORY_SIZE=16384) 与 calc/21.py"
+}

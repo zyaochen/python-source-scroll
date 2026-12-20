@@ -1,0 +1,38 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "无 GIL 下四类线程局部堆与遗弃段跨线程回收拓扑",
+  "subtitle": "CPython 3.15.3 Py_GIL_DISABLED 为每线程拆出 4 个 mi_heap_t，线程退出后将含活块的 32 MiB 段移交解释器 subproc",
+  "badge": "分治拓扑",
+  "width": 1140,
+  "body_height": 480,
+  "nodes": [
+    {"id": "hmem", "label": "HEAP_MEM (0)", "tag": "PyMem_Malloc", "angle": -90, "tone": "slate", "icon": "server"},
+    {"id": "hobj", "label": "HEAP_OBJECT (1)", "tag": "非 GC 对象", "angle": -18, "tone": "blue", "icon": "bolt"},
+    {"id": "hgc", "label": "HEAP_GC (2)", "tag": "GC 容器对象", "angle": 54, "tone": "green", "icon": "crown"},
+    {"id": "hpre", "label": "HEAP_GC_PRE (3)", "tag": "含前置头 GC 对象", "angle": 126, "tone": "teal", "icon": "clock"},
+    {"id": "sub", "label": "mi_subproc_t", "tag": "每解释器遗弃段池", "angle": 198, "tone": "purple", "icon": "server"}
+  ],
+  "groups": [
+    {"label": "单线程 _mimalloc_thread_state 私有四堆（无锁快路径）", "members": ["hmem", "hobj", "hgc", "hpre"], "tone": "blue"},
+    {"label": "解释器级段托管与 GC 遍历域（MI_VISIT_ABANDONED=1）", "members": ["hgc", "hpre", "sub"], "tone": "purple"}
+  ],
+  "edges": [
+    {"from": "hobj", "to": "sub", "label": "线程退出遗弃 32 MiB 段", "tone": "amber", "curve": -16},
+    {"from": "sub", "to": "hgc", "label": "他线程认领复用（max 10%）", "tone": "green", "curve": 18},
+    {"from": "sub", "to": "hpre", "label": "无 GIL GC 扫描遗弃段活对象", "tone": "purple", "dashed": true, "curve": 14}
+  ],
+  "side_notes": [
+    {
+      "title": "按用途拆四堆的用意",
+      "text": "无 GIL 增量/STW 垃圾回收不再维护双链表，而是直接遍历 HEAP_GC 与 HEAP_GC_PRE 的 mimalloc 页；拆分四堆避免 GC 扫描非 GC 对象与原始缓冲。",
+      "tone": "green"
+    },
+    {
+      "title": "跨线程 RSS 留存代价",
+      "text": "四类堆与每线程私有段减少锁争用，但也意味着线程 A 释放的空闲块短期内无法被线程 B 直接复用，导致多核总 RSS 高于单堆。",
+      "tone": "amber"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Include/internal/pycore_mimalloc.h 与 Objects/obmalloc.c（_Py_MIMALLOC_HEAP_COUNT = 4）。"
+}

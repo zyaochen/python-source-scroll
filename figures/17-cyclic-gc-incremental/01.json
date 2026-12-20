@@ -1,0 +1,62 @@
+{
+  "type": "evolution_chain",
+  "title": "CPython 循环回收从三代走向增量试探与无锁重构",
+  "subtitle": "从经典三代分代到 3.14 增量试水、3.14.5 回退与 3.15t 双 STW 全堆，每步都在停顿与 RSS 间重平衡",
+  "badge": "演进链",
+  "width": 1180,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "2.0–3.13",
+      "title": "三代分代与 25% 护栏",
+      "problem": "纯引用计数无法回收循环引用；固定间隔全扫老年代呈 O(N^2) 退化",
+      "breakthrough": "PyGC_Head 双链表三代 (700,10,10) + 2008 年 25% 满代护栏与 PEP 442 终结",
+      "new_pain": "千万级长寿命堆触发 Gen2 全扫时单次停顿 1–4 s，推高服务 P99",
+      "tone": "slate"
+    },
+    {
+      "era": "3.14.0–3.14.4",
+      "title": "两代增量 GC 试水",
+      "problem": "全量 Gen2 扫描停顿与堆大小线性相关，大堆在线服务长尾难控",
+      "breakthrough": "取消 Gen2 改 young + 双老区切片 (2000,10,0)，1% 切片压降停顿",
+      "new_pain": "3.14.2 work_to_do < 0 提前返回致含大外部内存循环积压，RSS 扩至 GiB 级",
+      "tone": "red"
+    },
+    {
+      "era": "3.14.5 / 3.15.3",
+      "title": "回退三代与 2000 阈值",
+      "problem": "cpython#142516 生产内存压力频发，小版本内须迅速止血",
+      "breakthrough": "回退三代分代 (2000,10,10)，保留 dict 恒追踪、延迟清弱引用与 Tachyon 统计",
+      "new_pain": "大堆全量 Gen2 停顿问题重现，依赖 gc.freeze() 与 PEP 848 彻底破局",
+      "tone": "blue"
+    },
+    {
+      "era": "3.15.3t / 3.16*",
+      "title": "无锁双 STW 与 PEP 848",
+      "problem": "Py_GIL_DISABLED 并发修改打破全局链表假设；增量回收须兼控峰值内存",
+      "breakthrough": "3.15t 改 mimalloc 遍历 + 256 槽预取与双 STW；3.16 草案 PEP 848 三代增量",
+      "new_pain": "无锁版尚无分代、全堆扫描随活跃对象增长；PEP 848 仍在草案评审中",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "标准构建主线（3.15.3 → 3.16 PEP 848）",
+      "detail": "当前运行三代分代 (2000,10,10) + 25% 护栏，靠 gc.freeze() 压停顿；PEP 848 拟结合三代与增量切片",
+      "tone": "blue"
+    },
+    {
+      "title": "Free-Threaded 路线（python3.15t）",
+      "detail": "砍掉 PyGC_Head 链表，以两段 STW + mimalloc 堆遍历 + 200k 以上软件预取替代",
+      "tone": "green"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "核心判断",
+      "text": "Python 3.14.5 与 3.15.3 紧急回退 3.14 增量 GC 证明：只拆停顿不控循环积压，会把尾延迟换成 OOM。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：CPython 3.15.3 Python/gc.c、Python/gc_free_threading.c、v3.14.0/Python/gc.c、Discourse #107014 与 PEP 848。"
+}

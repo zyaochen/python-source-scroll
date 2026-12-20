@@ -1,0 +1,31 @@
+{
+  "type": "spacetime",
+  "title": "突发释放后 pymalloc 钉死与底层分配器归还时序对照",
+  "subtitle": "同一次流量峰值结束后，Python 对象计数迅速回落，但进程 RSS 取决于 pymalloc Arena 与底层 C 分配器两道闸门",
+  "badge": "归还时序",
+  "width": 1160,
+  "lane_height": 94,
+  "nodes": [
+    {"id": "app", "label": "Python 业务", "role": "突发创建与释放", "tone": "blue", "icon": "bolt"},
+    {"id": "pym", "label": "pymalloc (≤512 B)", "role": "1 MiB Arena 闸门", "tone": "amber", "icon": "server"},
+    {"id": "glibc", "label": "glibc / musl (>512 B)", "role": "原生堆与 span", "tone": "red", "icon": "clock"},
+    {"id": "jem", "label": "jemalloc (LD_PRELOAD)", "role": "后台 decay 线程", "tone": "green", "icon": "crown"}
+  ],
+  "events": [
+    {"node": "app", "t": 1.0, "t2": 3.0, "kind": "gc_pause", "label": "峰值分配 368 MiB", "pos": "above", "tone": "blue"},
+    {"node": "app", "t": 3.6, "kind": "dot", "label": "99.9% 对象归零释放", "tone": "green"},
+    {"node": "pym", "t": 4.4, "t2": 8.6, "kind": "gc_pause", "label": "96 个 Arena 被 0.13 MiB 活块钉死", "pos": "above", "tone": "amber"},
+    {"node": "glibc", "t": 4.4, "t2": 8.6, "kind": "gc_pause", "label": "per-thread arena / span 滞留 180 MiB", "pos": "below", "tone": "red"},
+    {"node": "jem", "t": 5.5, "t2": 8.2, "kind": "gc_pause", "label": "dirty_decay 1s 经 madvise 退还 OS", "pos": "below", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "app", "to": "pym", "t1": 1.4, "t2": 2.2, "label": "128 MiB 小对象 -> 128 Arena", "tone": "blue"},
+    {"from": "app", "to": "glibc", "t1": 2.2, "t2": 3.0, "label": "240 MiB 大块 / Arrow 缓冲", "tone": "red"},
+    {"from": "pym", "to": "app", "t1": 4.0, "t2": 4.7, "label": "仅 31 个全空 Arena munmap", "tone": "amber"},
+    {"from": "app", "to": "jem", "t1": 4.2, "t2": 5.3, "label": "若切 jemalloc：释放 216 MiB", "tone": "green"}
+  ],
+  "callouts": [
+    {"node": "glibc", "t": 7.0, "text": "glibc 需显式 malloc_trim(0) 尝试收缩；musl 须整 span 全空才归还；jemalloc 靠后台线程异步衰减回落 RSS。", "side": "bottom", "tone": "red"}
+  ],
+  "note": "算例口径见 calc/18.py（第 5.4 节示意场景）及 BetterUp / Zapier 公开复盘机制。"
+}

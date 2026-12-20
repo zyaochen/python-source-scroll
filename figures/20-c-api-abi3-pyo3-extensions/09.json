@@ -1,0 +1,28 @@
+{
+  "type": "spacetime",
+  "title": "未校验 PyBUF_WRITABLE 会让 C 扩展原地覆写不可变 bytes",
+  "subtitle": "复盘 pyca/cryptography CVE-2023-23931（1.8–39.0.0）：Buffer 视图缺只读拦截，击穿 Python 不可变与哈希契约",
+  "badge": "事故时序",
+  "width": 1160,
+  "lane_height": 108,
+  "nodes": [
+    {"id": "app", "label": "调用方 Python", "role": "outbuf = b'\\x00'*32", "tone": "blue", "icon": "server"},
+    {"id": "ext", "label": "Cipher.update_into", "role": "FFI / Buffer 出口", "tone": "red", "icon": "crash"},
+    {"id": "mem", "label": "CPython bytes 堆", "role": "含缓存 ob_shash", "tone": "amber", "icon": "clock"}
+  ],
+  "messages": [
+    {"from": "app", "to": "ext", "t1": 0.6, "t2": 1.6, "label": "update_into(b'\\x00'*16, outbuf)", "tone": "blue"},
+    {"from": "ext", "to": "mem", "t1": 2.0, "t2": 3.0, "label": "未查 PyBUF_WRITABLE 取裸指针", "tone": "red"},
+    {"from": "ext", "to": "mem", "t1": 3.6, "t2": 4.8, "label": "AES 密文原地覆写只读 bytes", "tone": "red"},
+    {"from": "mem", "to": "app", "t1": 5.3, "t2": 6.4, "label": "不可变 outbuf 变更为 b'\\xdc\\x95\\xc0x...'", "tone": "amber"},
+    {"from": "app", "to": "ext", "t1": 7.6, "t2": 8.8, "label": "39.0.1 修复：强制要求可写缓冲，bytes 立即抛异常", "tone": "green", "style": "dashed"}
+  ],
+  "events": [
+    {"node": "mem", "t": 4.9, "label": "破坏 bytes 不可变与 dict 键哈希", "tone": "red", "kind": "crash", "pos": "above"},
+    {"node": "ext", "t": 8.9, "label": "GHSA-w7pp 修复落地", "tone": "green", "kind": "commit", "pos": "above"}
+  ],
+  "callouts": [
+    {"node": "ext", "t": 3.0, "text": "根因：接收 Buffer Protocol 对象时未要求 PyBUF_WRITABLE（或校验 view.readonly == 0）。", "side": "bottom", "tone": "red"}
+  ],
+  "note": "证据来源：pyca/cryptography 安全通告 GHSA-w7pp-m8wf-vj6r（CVE-2023-23931，2023-02-07）与 PR #8230。"
+}

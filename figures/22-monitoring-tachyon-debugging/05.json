@@ -1,0 +1,64 @@
+{
+  "type": "log_tape",
+  "title": ".tach 以表去重与增量编码压缩 12 至 44 倍",
+  "subtitle": "InternalDocs/profiling_binary_format.md 六段流式结构：64 B 定长头、增量样本流、去重表与 32 B 定长尾",
+  "badge": "二进制格式",
+  "width": 1280,
+  "panels": [
+    {
+      "label": "(a) .tach 文件六段流式布局（60 s × 1 kHz = 60,000 样本：原始 0.98 MiB / zstd 0.28 MiB vs 折叠文本 12.2 MiB）",
+      "replicas": [
+        {
+          "label": ".tach 文件",
+          "role": "单次末尾 seek",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 6,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "Header 64 B", "state": "committed"},
+            {"idx": 2, "term": 64, "cmd": "Samples (zstd)", "state": "committed"},
+            {"idx": 3, "term": 0, "cmd": "String Table", "state": "committed"},
+            {"idx": 4, "term": 0, "cmd": "Frame Table", "state": "committed"},
+            {"idx": 5, "term": 0, "cmd": "TACHSTAT 56 B", "state": "committed"},
+            {"idx": 6, "term": 0, "cmd": "Footer 32 B", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "魔数 0x54414348 ('TACH') 兼作字节序探针；Footer 固定位于 file_size - 32，读者一次 seek 即可预分配表数组"
+    },
+    {
+      "label": "(b) 四种样本编码与 Frame Table 字段压缩（LEB128 + zigzag 变长整数，保留每样本时间戳与 6 位线程状态）",
+      "replicas": [
+        {
+          "label": "样本编码",
+          "role": "1 B opcode",
+          "icon": "bolt",
+          "tone": "green",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "0x00 REPEAT (RLE)", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "0x01 FULL (全栈)", "state": "committed"},
+            {"idx": 3, "term": 2, "cmd": "0x02 SUFFIX (底复用)", "state": "committed"},
+            {"idx": 4, "term": 3, "cmd": "0x03 POP_PUSH (顶改)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "Frame 项",
+          "role": "均值 7–9 B",
+          "icon": "clock",
+          "tone": "amber",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "file/func varint", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "lineno zigzag", "state": "committed"},
+            {"idx": 3, "term": 4, "cmd": "end_line delta", "state": "committed"},
+            {"idx": 4, "term": 5, "cmd": "col + end_col delta", "state": "committed"},
+            {"idx": 5, "term": 7, "cmd": "opcode u8 (255=无)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "对比每样本原始文本流（146.37 MiB）压缩 149.5x；对比丢失时间线的折叠文本（12.2 MiB）仍压小 12.5x–43.6x"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 InternalDocs/profiling_binary_format.md；体积算例见 calc/22.py。"
+}

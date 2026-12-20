@@ -1,0 +1,67 @@
+{
+  "type": "evolution_chain",
+  "title": "Python 打包从执行态脚本走向声明式与零拷贝生态",
+  "subtitle": "从 setup.py 任意执行到 PEP 517/621/658/751/829 与 uv 统一工具链的四代替换",
+  "badge": "PY-21 · 打包与解析演进",
+  "width": 1240,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "2000–2012 · 第一代",
+      "title": "distutils / setup.py 与 Egg",
+      "problem": "提取依赖也要执行任意 Python 脚本；安装期编译极慢",
+      "breakthrough": "统一分发源码压缩包 sdist 与早期 Egg 归档",
+      "new_pain": "构建依赖鸡生蛋循环，setup.py 成为安装期 RCE 温床",
+      "tone": "amber"
+    },
+    {
+      "era": "2012–2016 · 第二代",
+      "title": "Wheel (PEP 427) + venv (PEP 405)",
+      "problem": "源码安装慢且污染系统 site-packages",
+      "breakthrough": "预编译二进制 ZIP 与 pyvenv.cfg 轻量隔离（0.05 MiB 骨架）",
+      "new_pain": "Alpine musl 缺 wheel 慢 51.9x；pip 仍需整包下载读元数据",
+      "tone": "slate"
+    },
+    {
+      "era": "2016–2023 · 第三代",
+      "title": "pyproject.toml + manylinux/musllinux",
+      "problem": "构建后端绑定 setuptools；Linux 标签每代重写 PEP",
+      "breakthrough": "PEP 517/518/621 静态元数据；PEP 600/656 永续标签；PEP 658 侧车",
+      "new_pain": "resolvelib 遇复杂冲突触发 200,000 轮上限 ResolutionTooDeep",
+      "tone": "blue"
+    },
+    {
+      "era": "2024–2026 · 第四代",
+      "title": "PubGrub + pylock.toml + PEP 829",
+      "problem": "无统一锁格式；恶意 wheel 借 .pth 在启动期绕过检查",
+      "breakthrough": "uv（16 KiB Range + reflink）+ PEP 751 锁 + PEP 740/829 加固",
+      "new_pain": "历史包缺 PEP 658/attestation；跨盘缓存退化为普通拷贝",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "分发侧",
+      "detail": "PEP 427/600/656/803 统一 Wheel 与 abi3t 跨版本 ABI",
+      "tone": "blue"
+    },
+    {
+      "title": "求解与缓存侧",
+      "detail": "PubGrub 冲突学习 + 16 KiB Range + 同盘 CoW 省 77.5% 磁盘",
+      "tone": "green"
+    },
+    {
+      "title": "安全与启动侧",
+      "detail": "PEP 668 系统保护 + PEP 740 证明 + Python 3.15 PEP 829 .start",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "核心判断",
+      "text": "把安装期计算前移为声明式元数据与预编译产物，才换来 10x–100x 提速与可审计性。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：PEP 405/427/517/518/600/621/656/658/668/740/751/829、CPython 3.15.3 与 calc/21.py"
+}

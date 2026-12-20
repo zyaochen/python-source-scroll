@@ -1,0 +1,30 @@
+{
+  "type": "spacetime",
+  "title": "_resolve_parents 先解析祖先包解除父子锁序死锁",
+  "subtitle": "对比 3.15.0 持父锁执行子模块的回归（gh-159963）与 3.15.3 抢子锁前先放父锁的根治方案",
+  "badge": "锁序修复",
+  "width": 1140,
+  "lane_height": 90,
+  "nodes": [
+    {"id": "t1", "label": "Thread 1", "role": "import pkg", "tone": "blue", "icon": "bolt"},
+    {"id": "lp", "label": "Lock('pkg')", "role": "父包模块锁", "tone": "amber", "icon": "clock"},
+    {"id": "ls", "label": "Lock('pkg.sub')", "role": "子模块锁", "tone": "teal", "icon": "clock"},
+    {"id": "t2", "label": "Thread 2", "role": "import pkg.sub", "tone": "green", "icon": "server"}
+  ],
+  "events": [
+    {"node": "t1", "t": 1.4, "t2": 4.2, "kind": "gc_pause", "label": "执行 pkg/__init__.py", "pos": "above", "tone": "blue"},
+    {"node": "t2", "t": 1.8, "t2": 4.4, "kind": "gc_pause", "label": "_resolve_parents 等 pkg 就绪", "pos": "above", "tone": "amber"},
+    {"node": "t2", "t": 5.6, "t2": 8.2, "kind": "gc_pause", "label": "仅持 Lock('pkg.sub') 执行 sub.py", "pos": "above", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "t1", "to": "lp", "t1": 1.0, "t2": 1.4, "label": "acquire Lock('pkg')", "mono": true, "tone": "blue"},
+    {"from": "t2", "to": "lp", "t1": 1.8, "t2": 2.4, "label": "未持子锁，先等 pkg 完成", "mono": true, "tone": "amber"},
+    {"from": "t1", "to": "lp", "t1": 4.2, "t2": 4.7, "label": "pkg 就绪并 release Lock('pkg')", "mono": true, "tone": "green"},
+    {"from": "t2", "to": "ls", "t1": 5.0, "t2": 5.6, "label": "父已完备 -> acquire Lock('pkg.sub')", "mono": true, "tone": "teal"},
+    {"from": "t2", "to": "ls", "t1": 8.2, "t2": 8.9, "label": "release Lock('pkg.sub')", "mono": true, "tone": "green"}
+  ],
+  "callouts": [
+    {"node": "ls", "t": 6.6, "text": "执行 pkg/sub.py 期间不再扣押 Lock('pkg')，其他线程导入 pkg 或兄弟子模块零阻塞。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "源码锚点：CPython 3.15.3 Lib/importlib/_bootstrap.py:1288-1361 (_resolve_parents)，修复 gh-83065 与 gh-159963。"
+}

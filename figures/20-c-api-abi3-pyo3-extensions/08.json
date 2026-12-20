@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "跨语言扩展先判存量资产与调用粒度再定绑定栈与 ABI",
+  "subtitle": "先避开逐元素跨界与手写裸引用计数反模式，再按存量语言与目标 Python 基线选择 abi3 / abi3t",
+  "badge": "选型决策",
+  "width": 1200,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "已有 C/C++ 库，还是新写高性能核心？", "detail": "先区分封装存量资产与全新研发", "tone": "blue"},
+    {"id": "q2", "kind": "question", "label": "封装存量 C/C++：调用频率与语言形态？", "detail": "粗粒度系统 API vs 高频 C++17 类", "tone": "blue"},
+    {"id": "q3", "kind": "question", "label": "新写核心：团队偏向 Rust 还是渐进 Python？", "detail": "权衡内存安全收益与迁移成本", "tone": "blue"},
+    {"id": "r_cffi", "kind": "recommend", "label": "选 cffi (API 模式) + Py_buffer", "detail": "纯 C 共享库、调用粗粒度且追求小体积与 abi3", "tone": "green"},
+    {"id": "r_nano", "kind": "recommend", "label": "选 nanobind + abi3 (或 cp3XXt)", "detail": "C++17 张量/类库高频调用，体积小 ~5x、开销降 ~10x", "tone": "green"},
+    {"id": "r_pyo3", "kind": "recommend", "label": "选 PyO3 (Bound) + abi3 / abi3t", "detail": "解析器/密码/校验等安全关键热路径，RAII 杜绝计数泄漏", "tone": "green"},
+    {"id": "r_cython", "kind": "recommend", "label": "选 Cython + typed memoryview", "detail": "既有 Python/NumPy 算法需渐进剥离热点，不引入新工具链", "tone": "amber"},
+    {"id": "anti", "kind": "antipattern", "label": "反模式：逐元素 ctypes + 手写裸 C 计数", "detail": "380 ns 逐条封包 + 异常分支漏 Py_DECREF 致分钟级 OOM", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "q2", "label": "封装存量 C/C++", "tone": "blue"},
+    {"from": "q1", "to": "q3", "label": "新写性能核心", "tone": "blue"},
+    {"from": "q2", "to": "r_cffi", "label": "纯 C 粗粒度 API", "tone": "green"},
+    {"from": "q2", "to": "r_nano", "label": "C++17 高频对象/张量", "tone": "green"},
+    {"from": "q3", "to": "r_pyo3", "label": "内存安全/高并发优先", "tone": "green"},
+    {"from": "q3", "to": "r_cython", "label": "纯 Python 栈渐进优化", "tone": "amber"},
+    {"from": "q2", "to": "anti", "label": "在热循环里逐条反射调用", "tone": "red"}
+  ],
+  "note": "配套约束：若需同时支持 3.15+ GIL 与无 GIL 构建，优先通过 maturin / scikit-build-core / meson-python 产出 abi3t 轮子。"
+}

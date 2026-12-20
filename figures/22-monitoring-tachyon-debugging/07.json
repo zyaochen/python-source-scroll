@@ -1,0 +1,85 @@
+{
+  "type": "matrix_diff",
+  "title": "六类 Python 诊断手段在开销、盲区与权限上的取舍",
+  "subtitle": "进程内钩子、进程外采样、安全点注入与原生系统探针各有精确适用域与不可忽视的盲区",
+  "badge": "诊断对照",
+  "width": 1200,
+  "name_col_width": 202,
+  "name_col_title": "诊断机制",
+  "columns": ["典型运行时开销", "观测范围与核心盲区", "所需权限与接入条件", "生产适用度与风险"],
+  "rows": [
+    {
+      "name": "sys.settrace / cProfile",
+      "subtitle": "确定性追踪（tool 6/7）",
+      "badge": "开发期主力",
+      "tone": "red",
+      "cells": [
+        "cProfile 约 2x–3x；settrace 3x–10x（禁特化）",
+        "精确调用次数与行轨迹；看不到原生 C 内部帧",
+        "无需特权，须进程内主动启用或改启动命令",
+        "高 QPS 线上易打满单核，仅限离线/抽样压测"
+      ]
+    },
+    {
+      "name": "sys.monitoring",
+      "subtitle": "PEP 669 局部插桩",
+      "badge": "精准低税",
+      "tone": "green",
+      "cells": [
+        "可 DISABLE 时趋近 <5%；未禁用热回调仍可达 2x–4x",
+        "覆盖率/断点/异常事件精细；不覆盖 C 扩展内部",
+        "无需特权，支持 8 路工具并存与按 code 启停",
+        "CI 覆盖率与条件断点首选；谨防不可禁用弧反噬"
+      ]
+    },
+    {
+      "name": "Tachyon (3.15)",
+      "subtitle": "profiling.sampling",
+      "badge": "生产首选",
+      "tone": "blue",
+      "cells": [
+        "默认无锁读约 <1% 间接税；支持最高 1,000,000 Hz",
+        "全线程/GIL/CPU/异常/async/opcode；C 层仅标 <native>",
+        "须同主次版本与无 GIL 匹配，受 ptrace/Yama 约束",
+        "免重启直连生产 PID；默认无锁避免遗留暂停态"
+      ]
+    },
+    {
+      "name": "sys.remote_exec",
+      "subtitle": "PEP 768 安全点注入",
+      "badge": "受控交互",
+      "tone": "teal",
+      "cells": [
+        "闲时零开销；仅触发瞬间在安全点跑注入脚本",
+        "可启动 pdb -p 或导出任意解释器对象状态",
+        "需 ptrace 权限且目标未启用 disable-remote-debug",
+        "卡死在阻塞 C 调用时无法到达安全点，须配 dump"
+      ]
+    },
+    {
+      "name": "perf + PEP 831",
+      "subtitle": "跳板 + 默认帧指针",
+      "badge": "混合栈",
+      "tone": "amber",
+      "cells": [
+        "PEP 831 帧指针 <2%；perf 跳板按需分 64 KiB arena",
+        "打通内核 + C/Rust 扩展 + Python 完整混合火焰图",
+        "需 perf_event_paranoid / CAP_PERFMON 与 -X perf",
+        "定位 C 扩展/分配器/futex 争用首选；单扩展缺 FP 会断栈"
+      ]
+    },
+    {
+      "name": "tracemalloc / Memray",
+      "subtitle": "内存分配追踪",
+      "badge": "内存取证",
+      "tone": "slate",
+      "cells": [
+        "tracemalloc 锁表 + 42–79 MiB/百万活块；Memray 写追踪流",
+        "tracemalloc 盲于 C malloc/mmap；Memray 覆盖原生 + Python",
+        "tracemalloc 需内建启动；Memray attach 需 SYS_PTRACE",
+        "排查 C 扩展泄漏优先 Memray，tracemalloc 忌在无 GIL 高并发常开"
+      ]
+    }
+  ],
+  "note": "依据 CPython 3.15.3 源码、PEP 669/768/799/831、Bloomberg Memray 与 calc/22.py 复算口径。"
+}

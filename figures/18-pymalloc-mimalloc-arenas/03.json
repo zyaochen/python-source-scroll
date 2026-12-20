@@ -1,0 +1,27 @@
+{
+  "type": "state_machine",
+  "title": "Pool 三态流转与全空闸门决定 Arena 何时归还 OS",
+  "subtitle": "Objects/obmalloc.c 维护 Pool 在 used / full / empty 间转换，仅当整 Arena 64 个 Pool 全空且非末块时触发 munmap",
+  "badge": "回收状态机",
+  "width": 1140,
+  "row_height": 180,
+  "states": [
+    {"id": "empty", "label": "empty (空闲池)", "sub": "ref.count == 0，挂入 arena->freepools", "row": 0, "col": 0, "tone": "teal", "icon": "server"},
+    {"id": "used", "label": "used (部分使用)", "sub": "1 <= ref.count < N，挂入 usedpools[2*i]", "row": 0, "col": 1, "tone": "blue", "icon": "bolt"},
+    {"id": "full", "label": "full (已满)", "sub": "ref.count == N，摘离全部链表", "row": 1, "col": 1, "tone": "amber", "icon": "clock"},
+    {"id": "munmap", "label": "Arena munmap", "sub": "nf == ntotalpools 且 nextarena != NULL", "row": 1, "col": 0, "tone": "green", "icon": "crown"}
+  ],
+  "transitions": [
+    {"from": "empty", "to": "used", "label": "allocate_from_new_pool() 设 szidx", "tone": "blue", "curve": -26},
+    {"from": "used", "to": "empty", "label": "最后 1 块释放 -> insert_to_freepool()", "tone": "teal", "curve": -26},
+    {"from": "used", "to": "full", "label": "freeblock==NULL 且 nextoffset>max", "tone": "amber", "curve": -24},
+    {"from": "full", "to": "used", "label": "释放任一块 -> insert_to_usedpool()", "tone": "blue", "curve": -24},
+    {"from": "empty", "to": "munmap", "label": "64/64 Pool 全空且非唯一空 Arena", "tone": "green", "curve": 18}
+  ],
+  "guards_title": "Arena 归还 OS 的两条硬守卫（Objects/obmalloc.c:2638）",
+  "guards": [
+    "全空守卫：nf == ao->ntotalpools（64/64 池 ref.count 均为 0），任一池残留 1 个 16 B 块即钉死 1 MiB（65,536x）",
+    "防抖守卫（bpo-37257）：ao->nextarena != NULL，usable_arenas 故意保留最后 1 个全空 Arena，防止循环分配反复 mmap/munmap"
+  ],
+  "note": "源码锚点：CPython 3.15.3 Objects/obmalloc.c（pymalloc_alloc / pymalloc_free / insert_to_freepool）。"
+}

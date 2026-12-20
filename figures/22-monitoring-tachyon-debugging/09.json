@@ -1,0 +1,38 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "生产可观测由进程内、进程外与内核四层边界协同守门",
+  "subtitle": "每层只承担自己开销最低且风险可控的观测职责，靠 OS 权限与编译/运行时开关筑牢防线",
+  "badge": "四层边界",
+  "width": 1140,
+  "body_height": 470,
+  "nodes": [
+    {"id": "inproc", "label": "进程内插桩", "tag": "PEP 669 / faulthandler", "angle": -90, "tone": "green", "icon": "bolt"},
+    {"id": "ro", "label": "进程外只读", "tag": "Tachyon / .PyRuntime", "angle": -18, "tone": "blue", "icon": "crown"},
+    {"id": "inject", "label": "安全点注入", "tag": "PEP 768 remote_exec", "angle": 54, "tone": "teal", "icon": "server"},
+    {"id": "kernel", "label": "内核与原生层", "tag": "perf + PEP 831 / Memray", "angle": 126, "tone": "amber", "icon": "clock"},
+    {"id": "guard", "label": "权限与开关防线", "tag": "Yama / Audit / Opt-Out", "angle": 198, "tone": "red", "icon": "crash"}
+  ],
+  "groups": [
+    {"label": "零停顿线上取证面（优先启用）", "members": ["ro", "kernel"], "tone": "blue"},
+    {"label": "写内存/代码注入受控面（严格审计）", "members": ["inject", "guard"], "tone": "red"}
+  ],
+  "edges": [
+    {"from": "ro", "to": "inproc", "label": "只读 _Py_DebugOffsets", "tone": "blue", "curve": -16},
+    {"from": "guard", "to": "inject", "label": "PySys_Audit + 三级关闭", "tone": "red", "curve": 16},
+    {"from": "kernel", "to": "inproc", "label": "帧指针 + 64 KiB 跳板", "tone": "amber", "dashed": true, "curve": -14}
+  ],
+  "side_notes": [
+    {
+      "title": "只读优先原则",
+      "text": "Tachyon 默认只读（除帧缓存锚点外不改执行流）且不挂起目标，先用只读采样与 dump 定位，再决定是否动用注入或 perf。",
+      "tone": "blue"
+    },
+    {
+      "title": "安全纵深边界",
+      "text": "高敏环境用 PYTHON_DISABLE_REMOTE_DEBUG=1 或 --without-remote-debug 封死注入面，并维持 Yama ptrace_scope>=1 与最小权限容器。",
+      "tone": "red"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Doc/howto/remote_debugging.rst、PEP 768 / 799 / 831。"
+}

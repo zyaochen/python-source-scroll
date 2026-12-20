@@ -1,0 +1,28 @@
+{
+  "type": "spacetime",
+  "title": "GC 期间终结器重入非可重入锁导致单线程自锁",
+  "subtitle": "Enthought/ThreadPoolExecutor、Sentry 与 Loguru 三起公开事故共享同一单线程锁重入链条",
+  "badge": "重入自锁",
+  "width": 1140,
+  "lane_height": 94,
+  "nodes": [
+    {"id": "app", "label": "主业务线程 T1", "role": "持 Queue / Logger 非可重入锁", "tone": "blue", "icon": "server"},
+    {"id": "gc", "label": "循环 GC / 回调", "role": "对象分配满阈值就地触发", "tone": "amber", "icon": "bolt"},
+    {"id": "lock", "label": "非可重入 Lock", "role": "threading.Lock / Queue.mutex", "tone": "red", "icon": "crash"}
+  ],
+  "events": [
+    {"node": "app", "t": 1.2, "kind": "dot", "label": "Queue.get / emit 持锁", "tone": "blue"},
+    {"node": "gc", "t": 3.4, "kind": "dot", "label": "分配对象触发 Gen0/Old GC", "tone": "amber"},
+    {"node": "gc", "t": 5.2, "kind": "dot", "label": "调用 __del__ 或 weakref 回调", "tone": "amber"},
+    {"node": "lock", "t": 7.0, "t2": 9.2, "kind": "gc_pause", "label": "T1 等待自己释放同一把锁（永久挂死）", "pos": "above", "tone": "red"}
+  ],
+  "messages": [
+    {"from": "app", "to": "lock", "t1": 1.4, "t2": 2.4, "label": "acquire() 成功持有", "mono": true, "tone": "blue"},
+    {"from": "app", "to": "gc", "t1": 2.8, "t2": 3.4, "label": "锁内内存分配进入 _PyGC_Collect", "mono": true, "tone": "amber"},
+    {"from": "gc", "to": "lock", "t1": 5.6, "t2": 6.8, "label": "回调内 Queue.put / logger.warn 再次 acquire()", "mono": true, "tone": "red"}
+  ],
+  "callouts": [
+    {"node": "lock", "t": 8.0, "text": "若同时持有全局 logging._lock（如 Sentry #803），全进程其余线程打日志即全员冻结。", "side": "bottom", "tone": "red"}
+  ],
+  "note": "事故锚点：cpython#65208 / #76757、getsentry/sentry-python#803 与 Delgan/loguru#712。"
+}

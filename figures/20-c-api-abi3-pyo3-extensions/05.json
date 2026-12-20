@@ -1,0 +1,83 @@
+{
+  "type": "log_tape",
+  "title": "Py_buffer 80 字节视图用步长与只读位零拷贝共享裸内存",
+  "subtitle": "Include/pybuffer.h（LP64，3.11 起入稳定 ABI）以 80 B 描述符映射任意维数与步长内存，免去 256 MiB 拷贝或 8x 装箱",
+  "badge": "协议剖面",
+  "width": 1240,
+  "panels": [
+    {
+      "label": "(a) Py_buffer 结构体 LP64 内存布局（共 80 B，11 个字段）",
+      "replicas": [
+        {
+          "label": "前半 40 B",
+          "role": "偏移 0–39 B",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "void *buf (8 B)", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "PyObject *obj (8 B)", "state": "committed"},
+            {"idx": 3, "term": 16, "cmd": "len (8 B)", "state": "committed"},
+            {"idx": 4, "term": 24, "cmd": "itemsize (8 B)", "state": "committed"},
+            {"idx": 5, "term": 32, "cmd": "readonly+ndim (8 B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "后半 40 B",
+          "role": "偏移 40–79 B",
+          "icon": "bolt",
+          "tone": "green",
+          "commit_idx": 6,
+          "entries": [
+            {"idx": 6, "term": 40, "cmd": "char *format (8 B)", "state": "committed"},
+            {"idx": 7, "term": 48, "cmd": "shape * (8 B)", "state": "committed"},
+            {"idx": 8, "term": 56, "cmd": "strides * (8 B)", "state": "committed"},
+            {"idx": 9, "term": 64, "cmd": "suboffsets * (8 B)", "state": "normal"},
+            {"idx": 10, "term": 72, "cmd": "internal * (8 B)", "state": "normal"}
+          ]
+        }
+      ],
+      "callout": "view.obj 持有导出方强引用；PyBUF_MAX_NDIM = 64；strides 支持切片/转置零拷贝而无需重排底层字节"
+    },
+    {
+      "label": "(b) 传递 256 MiB float32 张量（67,108,864 元素）的三种内存开销对照（calc/20.py）",
+      "replicas": [
+        {
+          "label": "Py_buffer",
+          "role": "0 B 拷贝",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "80 B 描述符", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "指向原 256 MiB 缓冲", "state": "committed"}
+          ]
+        },
+        {
+          "label": "bytes memcpy",
+          "role": "512 MiB 峰值",
+          "icon": "clock",
+          "tone": "amber",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "原缓冲 256 MiB", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "+拷贝 256 MiB (10.0 ms)", "state": "normal"}
+          ]
+        },
+        {
+          "label": "list[float]",
+          "role": "2,048–3,072 MiB",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "GIL: 2,048 MiB (8x)", "state": "conflict"},
+            {"idx": 2, "term": 1, "cmd": "FT: 3,072 MiB (12x)", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "每元素装箱：GIL 占 24+8=32 B，无 GIL 占 40+8=48 B；80 B Py_buffer 与 Arrow PyCapsule 直接绕过装箱与拷贝"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Include/pybuffer.h 与 Objects/memoryobject.c；算例见 calc/20.py。"
+}

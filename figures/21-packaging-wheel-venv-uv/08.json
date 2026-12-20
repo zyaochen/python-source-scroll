@@ -1,0 +1,62 @@
+{
+  "type": "matrix_diff",
+  "title": "pip 与 uv 在求解器、元数据读取与缓存上呈四维代差",
+  "subtitle": "从核心算法、网络流量、磁盘布局到锁文件范式的工程拆解",
+  "badge": "pip 26.3 vs uv",
+  "width": 1240,
+  "name_col_title": "工程维度",
+  "name_col_width": 200,
+  "columns": [
+    "pip（CPython 3.15.3 随附 26.3）",
+    "uv（Rust 单一静态二进制）",
+    "量化差距与实测口径"
+  ],
+  "col_weights": [1.1, 1.15, 1.05],
+  "rows": [
+    {
+      "name": "依赖求解算法",
+      "subtitle": "冲突处理与剪枝",
+      "badge": "核心差异",
+      "tone": "blue",
+      "cells": [
+        "resolvelib 惰性回溯；按启发式试探，默认 200,000 轮硬上限",
+        "pubgrub-rs（CDCL 子句学习 + 非按序回跳）+ Poetry 风格分叉通用求解",
+        "复杂冲突剪枝可达 20,000x；报错直接输出因果链"
+      ]
+    },
+    {
+      "name": "元数据读取路径",
+      "subtitle": "网络 I/O 模型",
+      "badge": "省流量",
+      "tone": "green",
+      "cells": [
+        "支持 PEP 658；无侧车时常回退整包下载或串行拉取",
+        "PEP 658 优先 + AsyncHttpRangeReader 预取尾部 16 KiB + 并发后台预取",
+        "120 个 25 MiB 候选：3,000 MiB -> 2.81 MiB (Range) / 0.70 MiB (PEP 658)"
+      ]
+    },
+    {
+      "name": "缓存与安装链接",
+      "subtitle": "文件系统开销",
+      "badge": "零拷贝",
+      "tone": "teal",
+      "cells": [
+        "按 venv 独立解压拷贝到 site-packages；每个 venv 需随附 pip (~12 MiB)",
+        "全局内容哈希缓存；macOS/Linux 默认 clone (reflink CoW)，Windows 用 hardlink",
+        "20 个项目 180 MiB 依赖（80% 重叠）：3,840 MiB -> 864 MiB（省 77.5%）"
+      ]
+    },
+    {
+      "name": "跨平台锁与吞吐",
+      "subtitle": "可复现性",
+      "badge": "8–115x",
+      "tone": "purple",
+      "cells": [
+        "pip freeze 仅刻录当前平台扁平清单，不跨 OS/架构通用",
+        "原生 uv.lock 与 PEP 751 pylock.toml 导出，支持依赖冷却期（cooldown）",
+        "Astral 基准：冷缓存 8–10x、温缓存 80–115x 提速"
+      ]
+    }
+  ],
+  "note": "来源：astral.sh/blog/uv、docs.astral.sh/uv、pypa/pip resolver.py、PEP 751 与 calc/21.py"
+}

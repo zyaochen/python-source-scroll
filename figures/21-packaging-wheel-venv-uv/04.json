@@ -1,0 +1,91 @@
+{
+  "type": "matrix_diff",
+  "title": "manylinux、musllinux 与 abi3t 决定二进制命中率",
+  "subtitle": "六类产物标签在 C 库约束、跨版本复用、CI 构建耗时与生态覆盖上的横向对照",
+  "badge": "PEP 600 / 656 / 803",
+  "width": 1240,
+  "name_col_title": "产物 / 标签类型",
+  "name_col_width": 230,
+  "columns": [
+    "底层 C 库与 ABI 约束",
+    "Python 版本复用",
+    "典型安装耗时与体积",
+    "生态覆盖与主要边界"
+  ],
+  "col_weights": [1.15, 0.9, 1.0, 1.25],
+  "rows": [
+    {
+      "name": "py3-none-any",
+      "subtitle": "纯 Python Wheel",
+      "badge": "通用",
+      "tone": "green",
+      "cells": [
+        "无原生 .so 扩展，不依赖 libc",
+        "跨所有 Python 3.x 与 OS",
+        "毫秒级解压，零编译开销",
+        "覆盖纯 Python 库；无法承载 C/Rust 计算密集扩展"
+      ]
+    },
+    {
+      "name": "manylinux_2_17 / 2_28",
+      "subtitle": "PEP 600 永续 glibc 标签",
+      "badge": "生产首选",
+      "tone": "blue",
+      "cells": [
+        "绑定 glibc <= 2.17/2.28 符号版本，auditwheel 打包非标 .so",
+        "绑定单次版本（如 cp315-cp315）",
+        "Debian slim 约 30 s / 363 MB（pythonspeed 实测）",
+        "PyPI 事实标准，NumPy/PyTorch/Arrow 全面覆盖"
+      ]
+    },
+    {
+      "name": "musllinux_1_2",
+      "subtitle": "PEP 656 Alpine/musl 标签",
+      "badge": "局部覆盖",
+      "tone": "amber",
+      "cells": [
+        "动态链接 musl libc >= 1.2，不兼容 manylinux 符号",
+        "绑定单次版本（cp315-cp315）",
+        "命中时秒级；缺包即触发源码编译",
+        "cryptography 等已支持，但大量 ML/数据科学包仍缺席"
+      ]
+    },
+    {
+      "name": "cp3x-abi3",
+      "subtitle": "PEP 384 标准稳定 ABI",
+      "badge": "跨版本",
+      "tone": "teal",
+      "cells": [
+        "仅调用 Limited API，隐藏内部结构细节",
+        "1 份包复用所有后续标准 CPython 3.x",
+        "同 manylinux，免新版本发布期空窗",
+        "不兼容无 GIL 构建（对象头从 16 B 扩至 32 B）"
+      ]
+    },
+    {
+      "name": "cp315-abi3t",
+      "subtitle": "Python 3.15 PEP 803",
+      "badge": "3.15 新标",
+      "tone": "purple",
+      "cells": [
+        "不透明 PyObject + PyModExport，专为 Py_GIL_DISABLED 设计",
+        "1 份包复用 3.15t 及后续无 GIL 版本",
+        "解除每小版本重编 cp315t wheel 负担",
+        "需扩展迁至 PEP 803 宏与线程安全实现"
+      ]
+    },
+    {
+      "name": "sdist (.tar.gz)",
+      "subtitle": "源码回退编译",
+      "badge": "高风险",
+      "tone": "red",
+      "cells": [
+        "要求宿主机/容器装全 gcc/rust/dev 头文件",
+        "按本机环境现场编译",
+        "Alpine 实测 1,557 s / 851 MB（慢 51.9x、大 2.34x）",
+        "放大 CI 耗时 16x–96x 并暴露构建期任意代码执行面"
+      ]
+    }
+  ],
+  "note": "来源：PEP 427/600/656/803、Itamar Turner-Trauring (pythonspeed.com) 与 calc/21.py"
+}

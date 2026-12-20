@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "冷启动治理按副作用与版本边界选定延迟策略",
+  "subtitle": "结合导入副作用、Python 最低兼容版本与团队控制力，在立即导入、__lazy_modules__ 与显式 lazy 间收敛方案",
+  "badge": "选型树",
+  "width": 1160,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "该模块导入时是否依赖注册插件、打补丁或修改全局状态等副作用？"},
+    {"id": "o_eager", "kind": "recommend", "label": "保持普通立即 import", "detail": "避免副作用推迟到不可预测的首次访问点；全局模式下加进 filter 黑名单", "tone": "amber"},
+    {"id": "q2", "kind": "question", "label": "项目是否仅运行在 Python 3.15+（无需兼容 3.14 及更早语法）？"},
+    {"id": "o_kw", "kind": "recommend", "label": "显式使用 lazy import / lazy from", "detail": "语义就地可见、支持模块顶层声明、首次使用后零热路径开销", "tone": "blue"},
+    {"id": "q3", "kind": "question", "label": "是否需同时兼容 Python 3.11–3.14 与 3.15+ 且只在 3.15 享受提速？"},
+    {"id": "o_compat", "kind": "recommend", "label": "模块顶层声明 __lazy_modules__", "detail": "3.15+ 按 PEP 810 自动延迟，旧版本安全忽略列表，无需改 import 语法", "tone": "green"},
+    {"id": "o_local", "kind": "recommend", "label": "函数内局部 import（或预热 .pyc）", "detail": "跨全版本即时生效，适合低频命令分支与重型可选依赖", "tone": "teal"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：盲目全站开启 -X lazy_imports=all", "detail": "跳过三方包注册副作用并把缺依赖故障拖到线上低频分支才暴露", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_eager", "label": "是（强依赖副作用）", "tone": "amber"},
+    {"from": "q1", "to": "q2", "label": "否（无导入期副作用）", "tone": "blue"},
+    {"from": "q2", "to": "o_kw", "label": "是（3.15+ 专属）", "tone": "blue"},
+    {"from": "q2", "to": "q3", "label": "否（需多版本兼容）", "tone": "green"},
+    {"from": "q3", "to": "o_compat", "label": "是（3.15 优先渐进）", "tone": "green"},
+    {"from": "q3", "to": "o_local", "label": "否（全旧版均需降耗时）", "tone": "teal"},
+    {"from": "o_kw", "to": "warn", "label": "切忌滥用全局模式", "tone": "red"}
+  ],
+  "note": "依据 CPython 3.15.3 PEP 810 规范（Doc/reference/simple_stmts.rst）与工程落地边界。"
+}

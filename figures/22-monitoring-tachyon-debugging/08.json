@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "线上诊断先定故障症状再选零侵入或原生工具",
+  "subtitle": "按崩溃、挂死、CPU/GIL 瓶颈与内存泄漏分流，杜绝在生产流量上开启全局钩子",
+  "badge": "排障选型树",
+  "width": 1180,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "故障是否为进程崩溃（SIGSEGV / SIGABRT）或彻底挂死无响应？"},
+    {"id": "o_crash", "kind": "recommend", "label": "faulthandler + profiling.sampling dump", "detail": "先靠 sigaltstack/SIGUSR1 或 dump 零暂停取全线程与 async 栈，避免重启毁现场", "tone": "amber"},
+    {"id": "q2", "kind": "question", "label": "是否为在线 CPU 飙高、GIL 争用或协程延迟抖动？"},
+    {"id": "o_tach", "kind": "recommend", "label": "Tachyon (profiling.sampling attach)", "detail": "按 --mode cpu/gil/wall 与 --async-aware 无锁采样，落 .tach 离线出火焰图与热力图", "tone": "blue"},
+    {"id": "q3", "kind": "question", "label": "热点落在 <native> C/Rust 扩展、futex 锁或需查原生内存泄漏？"},
+    {"id": "o_native", "kind": "recommend", "label": "Linux perf (-X perf_jit + PEP 831) 或 Memray", "detail": "帧指针打通混合火焰图；Memray attach 抓 malloc/mmap 补齐 tracemalloc C 盲区", "tone": "green"},
+    {"id": "o_local", "kind": "recommend", "label": "sys.monitoring (开发/CI) 或受控 pdb -p", "detail": "CI 覆盖率走 sysmon；需动态探查变量时经 PEP 768 安全点注入并留审计日志", "tone": "teal"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：在生产流量中启用 sys.settrace 或无保护 ptrace 采样", "detail": "settrace 6x 减速会瞬间击穿单核容量；阻塞 ptrace 异常退出可能把进程留在 Tsl 暂停态", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_crash", "label": "是（崩溃/挂死）", "tone": "amber"},
+    {"from": "q1", "to": "q2", "label": "否（仍服务）", "tone": "blue"},
+    {"from": "q2", "to": "o_tach", "label": "是（Python/GIL/异步）", "tone": "blue"},
+    {"from": "q2", "to": "q3", "label": "否（原生/内存/局部）", "tone": "green"},
+    {"from": "q3", "to": "o_native", "label": "是（原生热点/泄漏）", "tone": "green"},
+    {"from": "q3", "to": "o_local", "label": "否（CI/局部断点）", "tone": "teal"},
+    {"from": "o_tach", "to": "warn", "label": "生产红线", "tone": "red"}
+  ],
+  "note": "结合 CPython 3.15.3 诊断工具链与 benfred/py-spy#390、cpython#107674 公开教训整理。"
+}

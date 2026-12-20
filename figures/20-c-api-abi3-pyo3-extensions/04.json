@@ -1,0 +1,28 @@
+{
+  "type": "state_machine",
+  "title": "PyModExport 与 PyABIInfo 在加载期四步拦截 ABI 失配",
+  "subtitle": "Python 3.15 以静态 PySlot[] 与 12 B PyABIInfo 取代静态 PyModuleDef，在执行模块代码前硬拦截构建失配",
+  "badge": "加载状态机",
+  "width": 1160,
+  "row_height": 176,
+  "states": [
+    {"id": "probe", "label": "后缀探测", "sub": "dynload_shlib.c 搜索 .abi3t/.abi3", "row": 0, "col": 0, "tone": "blue", "icon": "server"},
+    {"id": "export", "label": "PyModExport_<m>()", "sub": "返回静态 16 B PySlot[] 槽表", "row": 0, "col": 1, "tone": "blue", "icon": "bolt"},
+    {"id": "check", "label": "PyABIInfo_Check()", "sub": "校验 STABLE/GIL/FT 与版本掩码", "row": 0, "col": 2, "tone": "amber", "icon": "clock"},
+    {"id": "ready", "label": "模块就绪", "sub": "FromSlotsAndSpec + PyModule_Exec", "row": 1, "col": 2, "tone": "green", "icon": "crown"},
+    {"id": "reject", "label": "ImportError 拦截", "sub": "ABI 版本或 GIL/FT 标志冲突", "row": 1, "col": 1, "tone": "red", "icon": "crash"}
+  ],
+  "transitions": [
+    {"from": "probe", "to": "export", "label": "dlopen 命中共享库", "tone": "blue", "curve": -16},
+    {"from": "export", "to": "check", "label": "读取 Py_mod_abi 槽", "tone": "amber", "curve": -16},
+    {"from": "check", "to": "ready", "label": "校验返回 0（通过）", "tone": "green", "curve": 20},
+    {"from": "check", "to": "reject", "label": "校验返回 -1（拒绝）", "tone": "red", "curve": 20},
+    {"from": "probe", "to": "reject", "label": "FT 构建跳过 .abi3.so", "tone": "red", "style": "dashed", "curve": 26}
+  ],
+  "guards_title": "加载期不变量（Python/modsupport.c:706 & Python/dynload_shlib.c）",
+  "guards": [
+    "Py_GIL_DISABLED 构建的 _PyImport_DynLoadFiletab 根本不包含 .abi3.so，从文件名层杜绝加载旧 abi3 扩展",
+    "PyABIInfo_Check 拒绝同时携带 STABLE 与 INTERNAL、拒绝未来 abi_version (> PY_VERSION_HEX)、拒绝 GIL-only 扩展跑在无 GIL 解释器"
+  ],
+  "note": "源码锚点：CPython 3.15.3 Python/dynload_shlib.c、Python/modsupport.c:706 与 Include/slots.h。"
+}

@@ -1,0 +1,64 @@
+{
+  "type": "log_tape",
+  "title": "字节码就地替换与工具位图支撑 8 路探针零冲突共存",
+  "subtitle": "Include/internal/pycore_instruments.h 与 _PyCoMonitoringData 将监控元数据按需挂接在 PyCodeObject 旁",
+  "badge": "内存与槽位",
+  "width": 1160,
+  "panels": [
+    {
+      "label": "(a) 未启用监控时：co_code_adaptive 运行原指令与 PEP 659 CACHE 槽，_co_monitoring == NULL（零额外内存）",
+      "replicas": [
+        {
+          "label": "co_code",
+          "role": "原字节码流",
+          "icon": "bolt",
+          "tone": "green",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "RESUME 0", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "LOAD_FAST x", "state": "committed"},
+            {"idx": 3, "term": 4, "cmd": "CALL_PY_EXACT", "state": "committed"},
+            {"idx": 4, "term": 6, "cmd": "POP_JUMP_IF_FALSE", "state": "committed"},
+            {"idx": 5, "term": 8, "cmd": "RETURN_VALUE", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "未订阅任何事件的函数完全不分配 _PyCoMonitoringData，保持与无监控构建一致的指令派发路径"
+    },
+    {
+      "label": "(b) 开启局部监控后：仅受订阅偏移写为 INSTRUMENTED_*，并按 8 位掩码（bit 0..7）并行分发多工具",
+      "replicas": [
+        {
+          "label": "co_code",
+          "role": "就地改写",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "INSTR_RESUME", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "LOAD_FAST x", "state": "committed"},
+            {"idx": 3, "term": 4, "cmd": "INSTR_CALL", "state": "committed"},
+            {"idx": 4, "term": 6, "cmd": "INSTR_POP_JUMP", "state": "committed"},
+            {"idx": 5, "term": 8, "cmd": "RETURN_VALUE", "state": "committed"}
+          ]
+        },
+        {
+          "label": "tools[offset]",
+          "role": "uint8_t 掩码",
+          "icon": "clock",
+          "tone": "amber",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "0b00000101 (0,2)", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "0b00000000", "state": "committed"},
+            {"idx": 3, "term": 4, "cmd": "0b00000100 (prof)", "state": "committed"},
+            {"idx": 4, "term": 6, "cmd": "0b00000010 (cov)", "state": "committed"},
+            {"idx": 5, "term": 8, "cmd": "0b00000000", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "0=DEBUGGER、1=COVERAGE、2=PROFILER、5=OPTIMIZER、6=SYS_PROFILE、7=SYS_TRACE，最多 8 路工具互不覆盖"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Include/internal/pycore_instruments.h（PY_MONITORING_TOOL_IDS = 8，_PY_MONITORING_EVENTS = 19）。"
+}

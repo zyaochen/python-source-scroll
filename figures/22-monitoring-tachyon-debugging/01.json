@@ -1,0 +1,62 @@
+{
+  "type": "evolution_chain",
+  "title": "CPython 诊断向局部插桩与进程外采样四代演进",
+  "subtitle": "从全局 sys.settrace 劫持到 PEP 669 局部插桩、PEP 768 安全点调试与 PEP 799/831 进程外观测",
+  "badge": "演进链",
+  "width": 1180,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "1.x–3.11",
+      "title": "全局钩子与原生盲区",
+      "problem": "排查热路径与覆盖率需拦截每行或每次调用",
+      "breakthrough": "sys.settrace / cProfile / faulthandler / tracemalloc 入驻标准库",
+      "new_pain": "全局钩子禁用特化且强制物化帧，减速 3x–10x 难以在线常开",
+      "tone": "slate"
+    },
+    {
+      "era": "3.12",
+      "title": "PEP 669 与 perf 跳板",
+      "problem": "覆盖率与调试器按行回调太重，Linux perf 看不到 Python 函数名",
+      "breakthrough": "sys.monitoring 就地改写字节码且可 DISABLE；64 KiB perf 跳板写 map",
+      "new_pain": "BRANCH 无法按左右边独立禁用；线外调试仍靠不安全 GDB 注入",
+      "tone": "amber"
+    },
+    {
+      "era": "3.14",
+      "title": "PEP 768 安全进程外调试",
+      "problem": "GDB 任意点调用 PyGILState_Ensure 易致 malloc/GC 死锁或崩毁",
+      "breakthrough": "sys.remote_exec 写路径并置 eval_breaker，等目标至安全点再执行",
+      "new_pain": "进程外统计剖析仍依赖第三方 py-spy/Austin，缺官方零侵入采样器",
+      "tone": "teal"
+    },
+    {
+      "era": "3.15",
+      "title": "Tachyon 与 PEP 831 帧指针",
+      "problem": "生产急需免重启、低税剖析器，以及跨 C/Rust 扩展的完整内核栈",
+      "breakthrough": "PEP 799 交付 profiling.sampling（最高 1 MHz）；PEP 831 默认开帧指针",
+      "new_pain": "需匹配目标主次版本与无 GIL 标志，容器仍受 ptrace/Yama 权限约束",
+      "tone": "blue"
+    }
+  ],
+  "branches": [
+    {
+      "title": "进程内低开销路线（PEP 669）",
+      "detail": "覆盖率、调试器与本地剖析器：字节码级插桩 + 返回 DISABLE 归零税",
+      "tone": "green"
+    },
+    {
+      "title": "进程外零侵入路线（PEP 768 / 799 / 831）",
+      "detail": "线上性能与卡死取证：.PyRuntime 偏移表只读采样 + 安全点受控注入 + 内核帧指针",
+      "tone": "blue"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "核心判断",
+      "text": "Python 3.15 把「开发期精准插桩」与「生产期零侵入采样」彻底解耦，不再用全局钩子硬扛线上流量。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：CPython 3.15.3 源码与 PEP 669 / 768 / 799 / 831。"
+}

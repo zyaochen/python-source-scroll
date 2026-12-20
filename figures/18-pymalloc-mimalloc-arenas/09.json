@@ -1,0 +1,58 @@
+{
+  "type": "log_tape",
+  "title": "mimalloc 延迟归还推高基准 RSS 并拖慢 3.14t 回收",
+  "subtitle": "CPython #135153 与 #148937 实测对比：默认 purge 策略抬高 RSS 34%–51%，并曾使 3.14t GC 阈值等效膨胀 40 倍",
+  "badge": "事故剖面",
+  "width": 1240,
+  "panels": [
+    {
+      "label": "(a) bench_tomllib_mem.py 五组实测 RSS（CPython #135153，Python 3.14）",
+      "replicas": [
+        {
+          "label": "标准构建",
+          "role": "单堆对比",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 70, "cmd": "pymalloc: 70 MB", "state": "committed"},
+            {"idx": 2, "term": 94, "cmd": "mimalloc: 94 MB", "state": "conflict"},
+            {"idx": 3, "term": 72, "cmd": "PURGE=0: 72 MB", "state": "committed"}
+          ]
+        },
+        {
+          "label": "3.14t 无 GIL",
+          "role": "多堆 + 32 B 头",
+          "icon": "bolt",
+          "tone": "amber",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 106, "cmd": "默认: 106 MB (+51%)", "state": "conflict"},
+            {"idx": 2, "term": 88, "cmd": "PURGE=0: 88 MB", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "将 MIMALLOC_PURGE_DELAY 压至 0 立刻抹掉 22 MB 差额（94 -> 72 MB），证实增幅主因是延迟归还而非对象泄漏"
+    },
+    {
+      "label": "(b) CPython #148937 级联放大：3.14t 以 OS RSS 增长 10% 门控 GC 导致阈值推迟 40 倍",
+      "replicas": [
+        {
+          "label": "GC 门控",
+          "role": "3.14t 缺陷链",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "GC 释放循环垃圾", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "mimalloc 延迟归还", "state": "conflict"},
+            {"idx": 3, "term": 3, "cmd": "RSS 增幅 < 10%", "state": "conflict"},
+            {"idx": 4, "term": 4, "cmd": "阈值涨 40x (8 万对象)", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "高水位 RSS 导致后续新建循环垃圾无法触发 10% 增量门限，最终社区在 2026 年移除基于 OS RSS 的 GC 推迟逻辑"
+    }
+  ],
+  "note": "来源：CPython GitHub Issue #135153（2025-06）与 #148937（2026-04）；复算百分比见 calc/18.py。"
+}

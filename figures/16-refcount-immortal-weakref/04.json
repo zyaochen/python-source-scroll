@@ -1,0 +1,47 @@
+{
+  "type": "log_tape",
+  "title": "PEP 683 用饱和哨兵区间隔离旧扩展误改计数",
+  "subtitle": "CPython 3.15.3 将 64 位永生初值设在 3*2^30（0xC0000000），为 pre-3.12 扩展留出 10.7 亿次缓冲",
+  "badge": "哨兵区间",
+  "width": 1220,
+  "panels": [
+    {
+      "label": "(a) LP64 标准构建 32 位 ob_refcnt 空间（0 .. 2^32 - 1）：非对称阈值保障永生只进不出",
+      "replicas": [
+        {
+          "label": "ob_refcnt",
+          "role": "uint32_t",
+          "icon": "crown",
+          "tone": "blue",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "0..2^31-1 凡人", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "2^31 DECREF停", "state": "committed"},
+            {"idx": 3, "term": 2, "cmd": "3*2^30 INCREF停", "state": "committed"},
+            {"idx": 4, "term": 3, "cmd": "..2^32-1 缓冲", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "DECREF 检查 (int32_t)ob_refcnt < 0（>= 2,147,483,648）即返回；INCREF 检查 >= 3,221,225,472 即返回，留 2^30 缓冲"
+    },
+    {
+      "label": "(b) Free-Threaded（Py_GIL_DISABLED）永生编码：ob_ref_local == UINT32_MAX 且 ob_tid == 0",
+      "replicas": [
+        {
+          "label": "ob_ref_local",
+          "role": "uint32_t",
+          "icon": "bolt",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "0 无本地强引用", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "1 .. 2^32-2 本地计数", "state": "committed"},
+            {"idx": 3, "term": 2, "cmd": "UINT32_MAX 永生哨兵", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "Py_INCREF 计算 new_local = local + 1，溢出归零（new_local == 0）即刻返回，单条加法兼顾永生判别"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Include/refcount.h:47-75、270-298 与 calc/16.py。"
+}

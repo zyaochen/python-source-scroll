@@ -1,0 +1,29 @@
+{
+  "type": "spacetime",
+  "title": "sys.remote_exec 经安全点注入避免持锁死锁",
+  "subtitle": "PEP 768 通过 Python/remote_debugging.c 写路径并置 eval_breaker，等目标到达 _CHECK_PERIODIC 后经审计执行",
+  "badge": "远程调试时序",
+  "width": 1140,
+  "lane_height": 98,
+  "nodes": [
+    {"id": "dbg", "label": "外部调试进程", "role": "sys.remote_exec / pdb -p", "tone": "blue", "icon": "bolt"},
+    {"id": "mem", "label": "目标 PyThreadState", "role": "_PyRemoteDebuggerSupport", "tone": "amber", "icon": "clock"},
+    {"id": "eval", "label": "目标主循环线程", "role": "_Py_HandlePending()", "tone": "green", "icon": "server"}
+  ],
+  "events": [
+    {"node": "dbg", "t": 1.0, "kind": "dot", "label": "校验 cookie / 版本 / remote_debug==1", "tone": "blue"},
+    {"node": "eval", "t": 4.2, "t2": 5.6, "kind": "gc_pause", "label": "跑完当前 C 扩展/字节码至安全点", "pos": "above", "tone": "slate"},
+    {"node": "eval", "t": 7.6, "kind": "dot", "label": "PySys_Audit + OpenCode 执行", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "dbg", "to": "mem", "t1": 1.8, "t2": 2.6, "label": "写 512 B debugger_script_path", "mono": true, "tone": "blue"},
+    {"from": "dbg", "to": "mem", "t1": 2.7, "t2": 3.4, "label": "写 debugger_pending_call = 1", "mono": true, "tone": "amber"},
+    {"from": "dbg", "to": "mem", "t1": 3.5, "t2": 4.1, "label": "置位 _PY_EVAL_PLEASE_STOP_BIT", "mono": true, "tone": "red"},
+    {"from": "mem", "to": "eval", "t1": 5.8, "t2": 6.6, "label": "_CHECK_PERIODIC 命中 -> _PyRunRemoteDebugger", "mono": true, "tone": "green"},
+    {"from": "eval", "to": "mem", "t1": 6.7, "t2": 7.4, "label": "清零标志并先拷贝路径防竞态", "mono": true, "tone": "green"}
+  ],
+  "callouts": [
+    {"node": "eval", "t": 7.2, "text": "与 GDB 强行在 malloc/GC 半途调用 PyGILState_Ensure 不同，安全点保证解释器与分配器状态完整。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "源码锚点：CPython 3.15.3 Python/remote_debugging.c、Include/cpython/pystate.h（512 B）与 Python/ceval_gil.c。"
+}

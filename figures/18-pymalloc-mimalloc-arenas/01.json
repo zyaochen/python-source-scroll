@@ -1,0 +1,62 @@
+{
+  "type": "evolution_chain",
+  "title": "CPython 分配器从三层池走向分治与大页",
+  "subtitle": "从 256 KiB 小对象池到 1 MiB 基数树、mimalloc 线程分治与 2 MiB 大页，每次破局都伴随新代价",
+  "badge": "演进链",
+  "width": 1180,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "2.3–3.9",
+      "title": "经典 pymalloc 256 KiB",
+      "problem": "小对象高频调用系统 malloc 开销大且易在 libc 堆中产生碎片",
+      "breakthrough": "三层池（256 KiB Arena / 4 KiB Pool / 8–512 B）；2.5 起可释放空 Arena",
+      "new_pain": "Pool 绑定 4 KiB OS 页，address_in_range 越界探测不兼容内存消毒器",
+      "tone": "slate"
+    },
+    {
+      "era": "3.8–3.12",
+      "title": "基数树与 1 MiB/16 KiB",
+      "problem": "高堆下 usable_arenas 线性扫描退化，4 KiB Pool 换池频繁",
+      "breakthrough": "3.8 引入 nfp2lasta O(1) 排序；3.10 基数树将 64 位扩至 1 MiB / 16 KiB",
+      "new_pain": "单对象钉死整 Arena 的放大倍数升至 65,536 倍，仍依赖全局 GIL 保护",
+      "tone": "amber"
+    },
+    {
+      "era": "3.13–3.14",
+      "title": "内置 mimalloc 线程分治",
+      "problem": "PEP 703 取消 GIL 后，pymalloc 全局状态成为多线程严重锁瓶颈",
+      "breakthrough": "每线程 4 个独立 mi_heap_t + 三自由链表分片，支持无锁分配与 GC 遍历",
+      "new_pain": "1 GiB 虚存预留与 10/100 ms 延迟归还推高 RSS，曾误伤 3.14t GC 门控",
+      "tone": "teal"
+    },
+    {
+      "era": "3.15",
+      "title": "Raw 域接管与 2 MiB 大页",
+      "problem": "无 GIL 下 Raw 域撞系统 malloc 争用；1 MiB Arena 占 256 条 dTLB 项",
+      "breakthrough": "无 GIL Raw 域切至 mimalloc v2.5.2；pymalloc 新增 2 MiB MAP_HUGETLB 大页",
+      "new_pain": "大页池耗尽时 fork COW 触发 SIGBUS；多分配器并存增加 RSS 排障复杂度",
+      "tone": "blue"
+    }
+  ],
+  "branches": [
+    {
+      "title": "标准 GIL 构建（默认 pymalloc + 可选大页）",
+      "detail": "1 MiB Arena / 16 KiB Pool / 32 档；大块 >512 B 走系统 malloc（可 LD_PRELOAD jemalloc）",
+      "tone": "amber"
+    },
+    {
+      "title": "无 GIL 构建（3.15t 强制全三域 mimalloc）",
+      "detail": "RAW / MEM / OBJ 全域由 mimalloc v2.5.2 接管，经 QSBR 宽限期后按页级 MADV_DONTNEED 归还",
+      "tone": "blue"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "核心判断",
+      "text": "RSS 留存很少是单一原因：pymalloc 负责 ≤512 B 钉死，glibc/musl 负责 >512 B 滞留，mimalloc 负责延迟归还换吞吐。",
+      "tone": "blue"
+    }
+  ],
+  "note": "来源：CPython 3.15.3 Objects/obmalloc.c、Include/internal/pycore_obmalloc.h、PR #14474、#144319、#144914。"
+}

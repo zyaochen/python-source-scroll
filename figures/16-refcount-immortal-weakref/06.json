@@ -1,0 +1,26 @@
+{
+  "type": "state_machine",
+  "title": "PEP 442 终结状态机确保析构至多执行一次",
+  "subtitle": "Objects/object.c 与 Objects/typeobject.c 借 _PyGC_FINALIZED 位区分首次终结、复活与真释放",
+  "badge": "终结状态机",
+  "width": 1140,
+  "row_height": 176,
+  "states": [
+    {"id": "alive", "label": "存活态 (Alive)", "sub": "refcnt > 0，未置 FINALIZED", "row": 0, "col": 0, "tone": "green", "icon": "server"},
+    {"id": "fin", "label": "终结执行态 (Finalizing)", "sub": "ResurrectStart 置 1 + _PyGC_SET_FINALIZED", "row": 0, "col": 1, "tone": "amber", "icon": "clock"},
+    {"id": "resurrected", "label": "复活存活态 (Resurrected)", "sub": "__del__ 留新强引用；已带 FINALIZED", "row": 1, "col": 0, "tone": "blue", "icon": "bolt"},
+    {"id": "freed", "label": "彻底释放态 (Deallocated)", "sub": "清弱引用 + 清槽位/字典 + tp_free", "row": 1, "col": 1, "tone": "red", "icon": "crash"}
+  ],
+  "transitions": [
+    {"from": "alive", "to": "fin", "label": "refcnt==0 或 GC unreachable", "tone": "amber", "curve": -22},
+    {"from": "fin", "to": "resurrected", "label": "ResurrectEnd 返回 1 (refcnt>0)", "tone": "blue", "curve": 24},
+    {"from": "resurrected", "to": "freed", "label": "再次归零：已置位，跳过 __del__", "tone": "red", "curve": 20},
+    {"from": "fin", "to": "freed", "label": "ResurrectEnd 返回 0 -> 清除释放", "tone": "red", "curve": -22}
+  ],
+  "guards_title": "PEP 442 核心不变量（Objects/object.c & Python/gc.c）",
+  "guards": [
+    "PyObject_CallFinalizer 检测到 _PyGC_FINALIZED 已置位即直接返回，复活对象二次死亡不会重跑 __del__",
+    "slot_tp_finalize 保存并恢复当前异常，__del__ 内部抛错转交 PyErr_FormatUnraisable 而不中断释放流程"
+  ],
+  "note": "源码锚点：CPython 3.15.3 Objects/object.c:584-636、Objects/typeobject.c:2896-2960 与 Python/gc.c:1090-1295。"
+}

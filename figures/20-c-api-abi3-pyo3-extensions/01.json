@@ -1,0 +1,55 @@
+{
+  "type": "evolution_chain",
+  "title": "C API 经三代演化从裸结构体走向不透明 abi3t",
+  "subtitle": "从直接解引用 PyObject 字段到隐藏全部对象布局与静态模块头，跨版本与无 GIL 兼容终得统一",
+  "badge": "演进主线",
+  "cols": 2,
+  "width": 1160,
+  "steps": [
+    {
+      "era": "Python 2.x–3.1",
+      "title": "全暴露 CPython C API",
+      "problem": "扩展直接读写 ob_refcnt/ob_type，每个 3.x 小版本重编全部二进制 wheel",
+      "breakthrough": "宏内联零开销，快速吸纳 C/Fortran 科学计算存量库",
+      "new_pain": "PyObject 布局彻底锁死，每发新小版生态集体等重编",
+      "tone": "slate"
+    },
+    {
+      "era": "Python 3.2 (PEP 384)",
+      "title": "Limited API 与 abi3",
+      "problem": "576 个核心函数入稳定清单，单轮子通吃 3.2+ 标准 GIL 构建",
+      "breakthrough": "Py_LIMITED_API 隐藏多数内部字段，大幅削减 CI 轮子矩阵",
+      "new_pain": "仍暴露 PyObject/PyVarObject 头部与静态 PyModuleDef，与无 GIL 32 B 头互斥",
+      "tone": "amber"
+    },
+    {
+      "era": "Python 3.11–3.12",
+      "title": "Buffer 入稳与 PEP 697",
+      "problem": "3.11 将 80 B Py_buffer 纳入 abi3；3.12 以负 basicsize 隐藏基类尺寸",
+      "breakthrough": "PyObject_GetTypeData 解除自定义类型对基类 C 结构体偏移的硬编码",
+      "new_pain": "入口 PyInit_* 仍返回内嵌 PyObject_HEAD 的静态 PyModuleDef",
+      "tone": "blue"
+    },
+    {
+      "era": "Python 3.15 (PEP 793/803/820)",
+      "title": "全不透明 abi3t 与 PyModExport",
+      "problem": "Py_TARGET_ABI3T 启用 _Py_OPAQUE_PYOBJECT，以 PySlot[] 与 PyABIInfo 替代静态头",
+      "breakthrough": "单一 .abi3t.so 轮子同时兼容 3.15+ 标准 GIL 与无 GIL 构建（6 平台仅 6 个轮子）",
+      "new_pain": "Py_INCREF/Py_TYPE 转为函数调用，变长 tp_itemsize 类型暂未纳入 3.15 abi3t",
+      "tone": "green"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "架构判断",
+      "text": "ABI 稳定的本质是把编译期偏移量推迟到运行期函数查询：abi3 藏了半步，abi3t 才彻底封住 PyObject。",
+      "tone": "blue"
+    },
+    {
+      "title": "边界提醒",
+      "text": "abi3t 3.15 要求 3.15+ 基线；存量支持 3.12–3.14 的库可并行发 abi3 + cp313t/cp314t + abi3t。",
+      "tone": "amber"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Include/pyabi.h、Misc/stable_abi.toml 与 PEP 384/697/793/803/820。"
+}

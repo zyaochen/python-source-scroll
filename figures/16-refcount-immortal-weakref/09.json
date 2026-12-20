@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "内存 CoW 膨胀与析构故障按四步定位与止血",
+  "subtitle": "先按进程拓扑与 smaps 区分 CoW 复制和真对象泄漏，再沿弱引用与终结器路径精确治理",
+  "badge": "排障树",
+  "width": 1160,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "Pre-fork 多进程 RSS 随流量攀升，且 smaps 显示 Shared_Clean 急降？"},
+    {"id": "o_cow", "kind": "recommend", "label": "fork 前执行 gc.collect() + gc.freeze()", "detail": "迁至 Python 3.12+ 享 PEP 683 永生对象；必要时将大只读表迁入 mmap/shared_memory", "tone": "green"},
+    {"id": "q2", "kind": "question", "label": "进程无报错挂死，faulthandler 栈顶同时出现 gc.collect 与 Lock.acquire？"},
+    {"id": "o_lock", "kind": "recommend", "label": "剥离 __del__/weakref 回调内的锁与日志", "detail": "队列改 queue.SimpleQueue 或 deque；资源关闭迁至 with 与无锁 weakref.finalize", "tone": "blue"},
+    {"id": "q3", "kind": "question", "label": "单进程堆持续上涨，gc.garbage 非空或 WeakValueDictionary 长期不驱逐？"},
+    {"id": "o_leak", "kind": "recommend", "label": "用 gc.get_referrers 查隐性强引用与 FFI 环", "detail": "核查 C/Rust 扩展 tp_traverse/tp_clear、__del__ 复活及 traceback 持帧循环", "tone": "teal"},
+    {"id": "o_alloc", "kind": "recommend", "label": "转向分配器碎片与原生堆排查（PY-18）", "detail": "启用 tracemalloc / memray 区分 Python 对象增长与 pymalloc Arena 留存", "tone": "amber"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：盲目 gc.disable() 或动态大量调用 SetImmortal", "detail": "停 GC 会放任新循环泄漏；滥用 PyUnstable_SetImmortal 让对象脱离回收变永久泄漏", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_cow", "label": "是（CoW 缺页膨胀）", "tone": "green"},
+    {"from": "q1", "to": "q2", "label": "否", "tone": "blue"},
+    {"from": "q2", "to": "o_lock", "label": "是（GC 回调重入锁）", "tone": "blue"},
+    {"from": "q2", "to": "q3", "label": "否", "tone": "teal"},
+    {"from": "q3", "to": "o_leak", "label": "是（引用或环滞留）", "tone": "teal"},
+    {"from": "q3", "to": "o_alloc", "label": "否（原生/碎片留存）", "tone": "amber"},
+    {"from": "o_cow", "to": "warn", "label": "治理红线", "tone": "red"}
+  ],
+  "note": "综合 CPython 3.15.3 源码与 Instagram、Enthought、Sentry、Loguru 公开事故治理路径。"
+}

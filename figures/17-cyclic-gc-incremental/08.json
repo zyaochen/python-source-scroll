@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "线上循环 GC 治理先测停顿与泄漏源再选处置动作",
+  "subtitle": "用 gc.callbacks、gc.get_stats() 与 memray 分清大堆长停顿、3.14 积压与扩展漏追踪三类问题",
+  "badge": "治理选型树",
+  "width": 1160,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "症状是周期性 P99 尖峰停顿，还是 RSS 随请求单调攀升？"},
+    {"id": "q2", "kind": "question", "label": "停顿集中在 Gen2 且大部分存活对象来自启动期常量/路由/缓存？"},
+    {"id": "o_freeze", "kind": "recommend", "label": "启动预热后 gc.collect() + gc.freeze()", "detail": "把启动态移入 permanent_generation，Gen2 耗时常见下降 80%–90%", "tone": "green"},
+    {"id": "o_defer", "kind": "recommend", "label": "调高 threshold0 或多进程请求间延迟 GC", "detail": "独立进程 Worker 可在响应写完后按间隔触发，多线程慎用", "tone": "blue"},
+    {"id": "q3", "kind": "question", "label": "显式调用 gc.collect() 后 RSS 与对象数是否立刻回落？"},
+    {"id": "o_ver", "kind": "recommend", "label": "排查 3.14.0–3.14.4 增量滞后或大外部载荷环", "detail": "升至 3.14.5+/3.15.3，并显式断开 httpx/SSLContext 等外部资源引用环", "tone": "teal"},
+    {"id": "o_trav", "kind": "recommend", "label": "排查扩展缺失 tp_traverse 或全局强引用泄漏", "detail": "用 gc.get_referents()/is_tracked() 核对 C/PyO3 扩展与异常 traceback 环", "tone": "amber"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：未验证循环率就直接 gc.disable()", "detail": "每请求漏 8 个 4 KiB 环在 120 req/s 下仅 4.55 分钟就会吃满 1 GiB Worker 预算", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "q2", "label": "周期 P99 停顿", "tone": "blue"},
+    {"from": "q1", "to": "q3", "label": "RSS 持续上涨", "tone": "amber"},
+    {"from": "q2", "to": "o_freeze", "label": "是（启动静态堆大）", "tone": "green"},
+    {"from": "q2", "to": "o_defer", "label": "否（运行期活跃环多）", "tone": "blue"},
+    {"from": "q3", "to": "o_ver", "label": "是（回收滞后）", "tone": "teal"},
+    {"from": "q3", "to": "o_trav", "label": "否（GC 扫不到）", "tone": "amber"},
+    {"from": "o_defer", "to": "warn", "label": "治理红线", "tone": "red"}
+  ],
+  "note": "依据 CPython 3.15.3 gc 机制、Rippling 实践、cpython#142516 与 calc/17.py 算例。"
+}

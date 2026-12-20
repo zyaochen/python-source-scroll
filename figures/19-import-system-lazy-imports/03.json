@@ -1,0 +1,37 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "多线程跨序导入在 _ModuleLock 上成环触发死锁",
+  "subtitle": "Thread 1 与 Thread 2 交叉持有并等待对方模块锁，_has_deadlocked() 沿 _blocking_on 弱引用图检测回边并抛异常",
+  "badge": "死锁拓扑",
+  "width": 1140,
+  "body_height": 470,
+  "nodes": [
+    {"id": "t1", "label": "Thread 1", "tag": "import a -> b", "angle": -135, "tone": "blue", "icon": "bolt"},
+    {"id": "la", "label": "_ModuleLock('a')", "tag": "owner = T1", "angle": -45, "tone": "amber", "icon": "clock"},
+    {"id": "t2", "label": "Thread 2", "tag": "import b -> a", "angle": 45, "tone": "purple", "icon": "bolt"},
+    {"id": "lb", "label": "_ModuleLock('b')", "tag": "owner = T2", "angle": 135, "tone": "red", "icon": "crash"}
+  ],
+  "groups": [
+    {"label": "等待图闭环（_blocking_on）", "members": ["t1", "la", "t2", "lb"], "tone": "red"}
+  ],
+  "edges": [
+    {"from": "la", "to": "t1", "label": "已持有 (count=[True])", "tone": "blue", "curve": -18},
+    {"from": "t1", "to": "lb", "label": "等待 lock('b')", "tone": "red", "curve": -18},
+    {"from": "lb", "to": "t2", "label": "已持有 (count=[True])", "tone": "purple", "curve": -18},
+    {"from": "t2", "to": "la", "label": "等待 lock('a') -> 环闭合", "tone": "red", "dashed": true, "curve": -18}
+  ],
+  "side_notes": [
+    {
+      "title": "DFS 环路探测",
+      "text": "acquire() 进入 _BlockingOnManager 登记等待边后调用 has_deadlock()，从 self.owner 出发沿 _blocking_on 搜索能否回到当前 tid；命中即抛 _DeadlockError。",
+      "tone": "red"
+    },
+    {
+      "title": "退让后的隐患",
+      "text": "_find_and_load() 捕获 _DeadlockError 后退让并返回 sys.modules 中 _initializing=True 的半初始化模块，易在调用方触发 AttributeError 或 ImportError。",
+      "tone": "amber"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Lib/importlib/_bootstrap.py:183-370 (_has_deadlocked / _ModuleLock.acquire)。"
+}

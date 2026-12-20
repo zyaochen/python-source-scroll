@@ -1,0 +1,32 @@
+{
+  "type": "spacetime",
+  "title": "无 GIL 两段 STW 把终结器放回并行世界防死锁",
+  "subtitle": "Python/gc_free_threading.c 用 mimalloc 全堆扫描 + 256 槽预取完成标记，放行所有线程后再执行 __del__",
+  "badge": "无锁 STW 时序",
+  "width": 1160,
+  "lane_height": 98,
+  "nodes": [
+    {"id": "w1", "label": "Worker 线程组", "role": "并行执行字节码与分配", "tone": "green", "icon": "bolt"},
+    {"id": "gc", "label": "GC 触发线程", "role": "gc_collect_internal()", "tone": "blue", "icon": "crown"},
+    {"id": "mi", "label": "mimalloc 堆", "role": "每线程 GC 堆 + 遗弃段", "tone": "amber", "icon": "server"}
+  ],
+  "events": [
+    {"node": "w1", "t": 1.4, "t2": 4.4, "kind": "gc_pause", "label": "STW #1 全员暂停", "pos": "above", "tone": "red"},
+    {"node": "gc", "t": 2.9, "kind": "dot", "label": "mark_alive(256 预取)+减法", "tone": "blue"},
+    {"node": "gc", "t": 5.5, "kind": "dot", "label": "并行跑回调与 tp_finalize", "tone": "green"},
+    {"node": "w1", "t": 6.6, "t2": 8.0, "kind": "gc_pause", "label": "STW #2 复活复检", "pos": "above", "tone": "amber"},
+    {"node": "gc", "t": 8.9, "kind": "dot", "label": "tp_clear 破环释放", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "gc", "to": "w1", "t1": 1.0, "t2": 1.4, "label": "_PyEval_StopTheWorld()", "mono": true, "tone": "red"},
+    {"from": "gc", "to": "mi", "t1": 1.8, "t2": 2.6, "label": "合并 BRC/QSBR + mi_heap_visit_blocks", "mono": true, "tone": "blue"},
+    {"from": "mi", "to": "gc", "t1": 3.4, "t2": 4.2, "label": "ob_tid 链表回收 + 恢复 tid", "mono": true, "tone": "amber"},
+    {"from": "gc", "to": "w1", "t1": 4.5, "t2": 4.9, "label": "StartTheWorld -> 放行执行终结器", "mono": true, "tone": "green"},
+    {"from": "gc", "to": "w1", "t1": 6.3, "t2": 6.6, "label": "STW #2: 复检复活 + 清 freelist/弱引用", "mono": true, "tone": "amber"},
+    {"from": "gc", "to": "w1", "t1": 8.0, "t2": 8.4, "label": "StartTheWorld -> delete_garbage()", "mono": true, "tone": "green"}
+  ],
+  "callouts": [
+    {"node": "mi", "t": 6.8, "text": "长寿命对象超 20 万时启用 256 槽 FIFO 预取（低水位 8 / 高水位 16），大随机图 STW #1 可提速 20%–40%。", "side": "bottom", "tone": "blue"}
+  ],
+  "note": "源码锚点：CPython 3.15.3 Python/gc_free_threading.c:1399,2075-2198 与 InternalDocs/garbage_collector.md。"
+}

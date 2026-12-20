@@ -1,0 +1,62 @@
+{
+  "type": "evolution_chain",
+  "title": "CPython 对象生命周期从计数迈向永生与安全终结",
+  "subtitle": "从即时引用计数到 PEP 442、gc.freeze() 与 PEP 683，每次演化都在修补读写冲突或终结陷阱",
+  "badge": "演进链",
+  "width": 1160,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "1.x–3.3",
+      "title": "经典计数与旧 tp_del",
+      "problem": "需在无 STW 停顿下即时释放单向对象，同时保留析构钩子",
+      "breakthrough": "ob_refcnt 归零直调 tp_dealloc；PEP 205 引入弱引用",
+      "new_pain": "带 __del__ 的循环落入 gc.garbage 泄漏；只读访问亦改写计数",
+      "tone": "slate"
+    },
+    {
+      "era": "3.4",
+      "title": "PEP 442 安全终结",
+      "problem": "含 __del__ 的循环垃圾无法安全破环，成为长驻进程常见泄漏源",
+      "breakthrough": "以 tp_finalize + _PyGC_FINALIZED 位保证终结器至多执行一次",
+      "new_pain": "复活对象二次死亡不再调 __del__；GC 任意点仍可重入非可重入锁",
+      "tone": "amber"
+    },
+    {
+      "era": "3.7",
+      "title": "gc.freeze() 抗 CoW",
+      "problem": "Pre-fork 进程执行循环 GC 时改写 PyGC_Head，引发大面积缺页复制",
+      "breakthrough": "将 fork 前全部对象移入 permanent_generation 跳过扫描",
+      "new_pain": "ob_refcnt 改写仍持续弄脏共享页，无法消除只读热对象 CoW",
+      "tone": "teal"
+    },
+    {
+      "era": "3.12–3.15",
+      "title": "PEP 683 永生与 3.15 演进",
+      "problem": "热单实例的计数写操作同时破坏 fork CoW、多核缓存行与跨解释器共享",
+      "breakthrough": "固定永生哨兵跳过增减计数；3.15 扩小整数至 1024 并增 SetImmortal",
+      "new_pain": "热路径多一次分支（约 2% 税）；动态滥用永生将退化为永久内存泄漏",
+      "tone": "blue"
+    }
+  ],
+  "branches": [
+    {
+      "title": "fork 共享优化链（gc.freeze + PEP 683）",
+      "detail": "先止住 PyGC_Head 写入，再由永生对象消去热单实例 ob_refcnt 改写，16 路网关省 72.2% 内存",
+      "tone": "green"
+    },
+    {
+      "title": "安全清理链（with + weakref.finalize）",
+      "detail": "确定性资源归上下文管理器，兜底清理走无环 weakref.finalize，避开 __del__ 与弱引用锁重入",
+      "tone": "blue"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "核心判断",
+      "text": "引用计数的真正代价不在归零瞬间，而在每次读访问都向对象头写回 4 字节所触发的页复制与缓存行争用。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：CPython 3.15.3 源码与 PEP 205 / 442 / 683、cpython#75739、calc/16.py。"
+}

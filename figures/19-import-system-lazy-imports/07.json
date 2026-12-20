@@ -1,0 +1,26 @@
+{
+  "type": "state_machine",
+  "title": "PEP 810 代理从延迟绑定、CAS 物化到特化零开销",
+  "subtitle": "未触发前拒绝对 LOAD_GLOBAL/LOAD_ATTR 特化，首次读取后原子替换模块字典槽位并进入高速特化路径",
+  "badge": "物化状态机",
+  "width": 1140,
+  "row_height": 176,
+  "states": [
+    {"id": "proxy", "label": "Bound Proxy", "sub": "字典存代理占位", "row": 0, "col": 0, "tone": "amber", "icon": "clock"},
+    {"id": "resolving", "label": "Resolving", "sub": "记入线程集合并调 __import__", "row": 0, "col": 1, "tone": "blue", "icon": "bolt"},
+    {"id": "reified", "label": "Reified + Specialized", "sub": "CAS 替换槽位并开启特化", "row": 1, "col": 1, "tone": "green", "icon": "server"},
+    {"id": "failed", "label": "Cycle / ImportError", "sub": "抛环路错或拼回声明行", "row": 1, "col": 0, "tone": "red", "icon": "crash"}
+  ],
+  "transitions": [
+    {"from": "proxy", "to": "resolving", "label": "首次读取 / getattr -> _PyLazyImport_Reify", "tone": "blue", "curve": -22},
+    {"from": "resolving", "to": "reified", "label": "_PyDict_ReplaceItemIf 临界区 CAS", "tone": "green", "curve": 22},
+    {"from": "resolving", "to": "failed", "label": "重入 ts->lazy_imports 或加载异常", "tone": "red", "curve": 18},
+    {"from": "failed", "to": "proxy", "label": "失败不破坏代理，允许后续重试", "tone": "amber", "style": "dashed", "curve": -22}
+  ],
+  "guards_title": "运行时不变量（Objects/lazyimportobject.c & Python/specialize.c）",
+  "guards": [
+    "字典槽位仍是代理时，specialize.c 以 SPEC_FAIL_ATTR_MODULE_LAZY_VALUE 拒绝内联缓存，写入新代理时 module_dict_watcher 清键版本",
+    "CAS 仅在槽位仍指向原 placeholder 时写回真实对象，不覆盖用户期间重绑的新值；直访 globals()/__dict__ 不触发物化"
+  ],
+  "note": "源码锚点：CPython 3.15.3 Objects/lazyimportobject.c、Objects/moduleobject.c:204 与 Python/specialize.c:421,1371。"
+}

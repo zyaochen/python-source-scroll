@@ -1,0 +1,61 @@
+{
+  "type": "matrix_diff",
+  "title": "四类 Python 资源清理机制的时机与风险对照",
+  "subtitle": "在确定性、引用循环免疫、解释器关闭安全与锁重入风险四个维度上的工程边界",
+  "badge": "清理对照",
+  "width": 1180,
+  "name_col_width": 188,
+  "name_col_title": "清理机制",
+  "columns": ["触发时机确定性", "异常传播语义", "循环与复活风险", "关闭期与锁重入安全"],
+  "rows": [
+    {
+      "name": "with / ExitStack",
+      "subtitle": "上下文管理器",
+      "badge": "首选方案",
+      "tone": "green",
+      "cells": [
+        "离开代码块立即执行，完全确定",
+        "异常正常向上传播，不静默吞错",
+        "无引用循环与复活耦合",
+        "显式顺序退出，无 GC 任意点重入"
+      ]
+    },
+    {
+      "name": "weakref.finalize",
+      "subtitle": "标准库终结器",
+      "badge": "兜底首选",
+      "tone": "blue",
+      "cells": [
+        "对象回收或主动调用 f() 时仅执行一次",
+        "抛错走 sys.unraisablehook / excepthook",
+        "类级 _registry 持弱引用，不引入环且不复活",
+        "支持 atexit 逆序触发；回调内仍避拿非可重入锁"
+      ]
+    },
+    {
+      "name": "__del__",
+      "subtitle": "PEP 442 tp_finalize",
+      "badge": "高风险",
+      "tone": "red",
+      "cells": [
+        "无环时归零即调，有环时推迟到 GC 周期",
+        "被 slot_tp_finalize 捕获转 unraisable",
+        "可意外复活对象，二次死亡不再执行",
+        "关闭期模块全局可为 None；GC 任意点易重入死锁"
+      ]
+    },
+    {
+      "name": "atexit.register",
+      "subtitle": "进程退出钩子",
+      "badge": "全局级清理",
+      "tone": "amber",
+      "cells": [
+        "仅在解释器正常退出前按 LIFO 逆序执行",
+        "异常打印到 stderr 并继续执行其余钩子",
+        "注册表强引用闭包参数，须防长期保活大对象",
+        "os._exit() 或 SIGKILL 时直接跳过"
+      ]
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Lib/weakref.py:442-577、Objects/typeobject.c:11481 与 docs.python.org。"
+}

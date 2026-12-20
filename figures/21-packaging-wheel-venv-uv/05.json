@@ -1,0 +1,126 @@
+{
+  "type": "spacetime",
+  "title": "getpath.py 与 site.py 接力完成 venv 隔离与启动",
+  "subtitle": "无需 source activate，直接执行 venv/bin/python 即可沿两段启动链完成 prefix 切换与 PEP 829 批处理",
+  "badge": "CPython 3.15.3 启动源码",
+  "width": 1220,
+  "lane_height": 100,
+  "nodes": [
+    {
+      "id": "proc",
+      "label": "venv/bin/python",
+      "role": "argv[0] 含 venv 路径",
+      "tone": "slate",
+      "icon": "server"
+    },
+    {
+      "id": "gp",
+      "label": "Modules/getpath.py",
+      "role": "冻结字节码",
+      "tone": "blue",
+      "icon": "bolt"
+    },
+    {
+      "id": "cfg",
+      "label": "pyvenv.cfg",
+      "role": "home + system-site",
+      "tone": "amber",
+      "icon": "clock"
+    },
+    {
+      "id": "site",
+      "label": "Lib/site.py",
+      "role": "PEP 829 StartupState",
+      "tone": "green",
+      "icon": "crown"
+    }
+  ],
+  "messages": [
+    {
+      "from": "proc",
+      "to": "gp",
+      "t1": 0.6,
+      "t2": 1.4,
+      "label": "1. _PyConfig_InitPathConfig() 传 executable",
+      "tone": "blue"
+    },
+    {
+      "from": "gp",
+      "to": "cfg",
+      "t1": 1.9,
+      "t2": 2.7,
+      "label": "2. 上探一级找 VENV_LANDMARK='pyvenv.cfg'",
+      "tone": "amber"
+    },
+    {
+      "from": "cfg",
+      "to": "gp",
+      "t1": 3.1,
+      "t2": 3.9,
+      "label": "3. 返回 home 定位 base stdlib 与 lib-dynload",
+      "tone": "amber",
+      "dashed": true
+    },
+    {
+      "from": "gp",
+      "to": "site",
+      "t1": 4.6,
+      "t2": 5.4,
+      "label": "4. 写 prefix=venv, base_prefix=基座",
+      "tone": "blue"
+    },
+    {
+      "from": "site",
+      "to": "cfg",
+      "t1": 5.9,
+      "t2": 6.7,
+      "label": "5. _venv() 再读 include-system-site-packages",
+      "tone": "green"
+    },
+    {
+      "from": "cfg",
+      "to": "site",
+      "t1": 7.1,
+      "t2": 7.9,
+      "label": "6. false -> 关 ENABLE_USER_SITE，仅加 venv site",
+      "tone": "green",
+      "dashed": true
+    }
+  ],
+  "events": [
+    {
+      "node": "gp",
+      "t": 4.2,
+      "label": "._pth 则 isolated=1",
+      "tone": "purple",
+      "kind": "dot",
+      "pos": "above"
+    },
+    {
+      "node": "site",
+      "t": 8.4,
+      "label": "1) _extend_syspath()",
+      "tone": "blue",
+      "kind": "dot",
+      "pos": "above"
+    },
+    {
+      "node": "site",
+      "t": 9.5,
+      "label": "2) 弃用 .pth -> .start",
+      "tone": "green",
+      "kind": "commit",
+      "pos": "below"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "proc",
+      "t": 5.0,
+      "text": "若带 -S 启动则跳过 site.py；若设 PYTHONHOME 会覆写 pyvenv.cfg 的 home 键",
+      "side": "top",
+      "tone": "red"
+    }
+  ],
+  "note": "来源：CPython 3.15.3 Modules/getpath.c、Modules/getpath.py、Lib/site.py (StartupState / PEP 829)"
+}

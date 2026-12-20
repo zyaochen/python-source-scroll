@@ -1,0 +1,59 @@
+{
+  "type": "log_tape",
+  "title": "64 位 pymalloc 的 1 MiB 区与 16 KiB 池剖面",
+  "subtitle": "LP64 下 Include/internal/pycore_obmalloc.h 默认尺寸：1 MiB Arena 含 64 个 16 KiB Pool，切分 32 档 16 B 对齐块",
+  "badge": "内存剖面",
+  "width": 1240,
+  "panels": [
+    {
+      "label": "(a) Arena 级（ARENA_BITS = 20，1 MiB = 64 × 16 KiB Pool，由 mmap 匿名映射申请）",
+      "replicas": [
+        {
+          "label": "Arena #k",
+          "role": "1 MiB 映射",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "Pool 0 (used 64 B)", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "Pool 1 (full 48 B)", "state": "committed"},
+            {"idx": 3, "term": 2, "cmd": "Pool 2 (empty 回收)", "state": "uncommitted"},
+            {"idx": 4, "term": 63, "cmd": "Pool 3..63 (未切分区)", "state": "uncommitted"}
+          ]
+        }
+      ],
+      "callout": "只要 64 个 Pool 中有任一 Pool 残留 1 个活块，nfreepools ≤ 63，整块 1 MiB Arena 无法 munmap 归还 OS"
+    },
+    {
+      "label": "(b) Pool 级（POOL_BITS = 14，16,384 B = 48 B 头 + 16,336 B 可用块区 + 尾部量化余数）",
+      "replicas": [
+        {
+          "label": "szidx=0",
+          "role": "16 B 档",
+          "icon": "bolt",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "pool_header (48 B)", "state": "committed"},
+            {"idx": 2, "term": 48, "cmd": "1,021 × 16 B 块", "state": "committed"},
+            {"idx": 3, "term": 16384, "cmd": "余数 0 B (99.71%)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "szidx=31",
+          "role": "512 B 档",
+          "icon": "clock",
+          "tone": "amber",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "pool_header (48 B)", "state": "committed"},
+            {"idx": 2, "term": 48, "cmd": "31 × 512 B 块", "state": "committed"},
+            {"idx": 3, "term": 15920, "cmd": "余数 464 B (96.88%)", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "对比 32 位旧布局（256 KiB Arena / 4 KiB Pool / 8 B 对齐 64 档，512 B 档仅装 7 块且浪费 480 B），64 位 16 KiB Pool 将 512 B 档利用率从 87.5% 提至 96.88%"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Include/internal/pycore_obmalloc.h（ALIGNMENT=16，POOL_OVERHEAD=48 B）；算例见 calc/18.py。"
+}

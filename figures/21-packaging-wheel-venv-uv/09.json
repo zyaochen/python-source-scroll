@@ -1,0 +1,123 @@
+{
+  "type": "decision_tree",
+  "title": "镜像基座、索引隔离与依赖锁定的三步治理决策树",
+  "subtitle": "串联 Alpine 退化、torchtriton 混淆与 litellm .pth 投毒三起事故的落地防线",
+  "badge": "生产打包与供应链治理",
+  "width": 1240,
+  "nodes": [
+    {
+      "id": "q1",
+      "kind": "question",
+      "label": "1. 容器是否含 C/Rust 原生扩展？",
+      "detail": "如 NumPy/PyTorch/cryptography/gRPC",
+      "tone": "blue"
+    },
+    {
+      "id": "anti_alpine",
+      "kind": "antipattern",
+      "label": "反模式：盲选 python:alpine",
+      "detail": "musl 缺 manylinux 跌回源码编译，慢 51.9x 且镜像胀至 851 MB",
+      "tone": "red"
+    },
+    {
+      "id": "q2",
+      "kind": "question",
+      "label": "2. 是否混用私有源与公网 PyPI？",
+      "detail": "含内部包、nightly 或自定义 wheel 仓",
+      "tone": "blue"
+    },
+    {
+      "id": "anti_extra",
+      "kind": "antipattern",
+      "label": "反模式：--extra-index-url",
+      "detail": "PyPI 同名抢注优先命中（PyTorch torchtriton 2022 事故根因）",
+      "tone": "red"
+    },
+    {
+      "id": "q3",
+      "kind": "question",
+      "label": "3. 生产构建是否锁定哈希与启动项？",
+      "detail": "防悬浮版本拉入恶意 wheel/.pth",
+      "tone": "blue"
+    },
+    {
+      "id": "rec_pure",
+      "kind": "recommend",
+      "label": "纯 Python 可评估 slim / musllinux",
+      "detail": "仍需加 --only-binary=:all: 杜绝隐式 sdist 编译",
+      "tone": "teal"
+    },
+    {
+      "id": "rec_proxy",
+      "kind": "recommend",
+      "label": "单一私有代理仓 + --index-url",
+      "detail": "或 uv explicit index 绑定包名；公网占位注册防抢注",
+      "tone": "green"
+    },
+    {
+      "id": "rec_lock",
+      "kind": "recommend",
+      "label": "Debian slim + 锁文件 + 哈希 + 审计",
+      "detail": "pylock.toml/uv.lock + --require-hashes + PEP 740 + 扫描 *.pth/.start",
+      "tone": "green"
+    },
+    {
+      "id": "anti_float",
+      "kind": "antipattern",
+      "label": "反模式：悬浮 >= 约束无锁安装",
+      "detail": "数小时内自动吞入投毒补丁版（LiteLLM 1.82.8 .pth 事故）",
+      "tone": "red"
+    }
+  ],
+  "edges": [
+    {
+      "from": "q1",
+      "to": "anti_alpine",
+      "label": "是 + 用 Alpine",
+      "tone": "red"
+    },
+    {
+      "from": "q1",
+      "to": "rec_pure",
+      "label": "纯 Python",
+      "tone": "teal"
+    },
+    {
+      "from": "q1",
+      "to": "q2",
+      "label": "是 -> 选 Debian slim (glibc)",
+      "tone": "green"
+    },
+    {
+      "from": "q2",
+      "to": "anti_extra",
+      "label": "是 + extra-index",
+      "tone": "red"
+    },
+    {
+      "from": "q2",
+      "to": "rec_proxy",
+      "label": "是 -> 隔离索引",
+      "tone": "green"
+    },
+    {
+      "from": "q2",
+      "to": "q3",
+      "label": "仅 PyPI / 已隔离",
+      "tone": "blue"
+    },
+    {
+      "from": "q3",
+      "to": "rec_lock",
+      "label": "锁定 + 校验",
+      "tone": "green"
+    },
+    {
+      "from": "q3",
+      "to": "anti_float",
+      "label": "未锁定",
+      "tone": "red"
+    }
+  ],
+  "note": "来源：PyTorch 2022 复盘、BerriAI/litellm#24512/#24518、PEP 740/751/829 与 pythonspeed.com"
+}
