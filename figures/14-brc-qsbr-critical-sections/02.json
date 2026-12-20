@@ -1,0 +1,80 @@
+{
+  "type": "state_machine",
+  "title": "偏向引用计数靠低 2 位状态机隔离本地与跨核写",
+  "subtitle": "Include/refcount.h & Objects/object.c：ob_ref_shared 高 62 位存有符号计数，低 2 位编码 4 种所有权态",
+  "badge": "状态机",
+  "width": 1160,
+  "row_height": 165,
+  "states": [
+    {
+      "id": "init",
+      "label": "0x0 INIT (归属态)",
+      "sub": "ob_tid=Owner | local>=1 | shared=0",
+      "row": 0,
+      "col": 0,
+      "tone": "blue",
+      "icon": "bolt"
+    },
+    {
+      "id": "weak",
+      "label": "0x1 MAYBE_WEAKREF",
+      "sub": "存在弱引用或跨核借读，仍由 Owner 偏向",
+      "row": 0,
+      "col": 1,
+      "tone": "teal"
+    },
+    {
+      "id": "queued",
+      "label": "0x2 QUEUED (待合并)",
+      "sub": "非归属减至 0，入 BRC 队列持 1 引用",
+      "row": 0,
+      "col": 2,
+      "tone": "amber",
+      "icon": "clock"
+    },
+    {
+      "id": "immortal",
+      "label": "IMMORTAL (永生)",
+      "sub": "ob_ref_local=UINT32_MAX | tid=0",
+      "row": 1,
+      "col": 0,
+      "tone": "green",
+      "icon": "crown"
+    },
+    {
+      "id": "merged",
+      "label": "0x3 MERGED (已合并)",
+      "sub": "ob_tid=0 | local=0 | 全原子 shared",
+      "row": 1,
+      "col": 1,
+      "tone": "purple"
+    },
+    {
+      "id": "dealloc",
+      "label": "DEALLOC (销毁)",
+      "sub": "总计数归零，调 _Py_Dealloc(op)",
+      "row": 1,
+      "col": 2,
+      "tone": "red",
+      "icon": "crash"
+    }
+  ],
+  "transitions": [
+    {"from": "init", "to": "weak", "label": "设弱引用 / _Py_NewRefWithLock", "tone": "teal"},
+    {"from": "init", "to": "queued", "label": "他核 DecRef 且 shared==0", "tone": "amber", "curve": -36},
+    {"from": "weak", "to": "queued", "label": "他核 DecRef 且 shared==0x1", "tone": "amber"},
+    {"from": "queued", "to": "merged", "label": "_Py_ExplicitMergeRefcount(extra=-1)", "tone": "purple"},
+    {"from": "init", "to": "merged", "label": "Owner local->0 且 shared!=0", "tone": "purple"},
+    {"from": "init", "to": "dealloc", "label": "Owner local->0 且 shared==0 (快路径)", "tone": "green", "curve": 45},
+    {"from": "merged", "to": "dealloc", "label": "原子 DecRef 至 new_shared==0x3", "tone": "red"},
+    {"from": "queued", "to": "dealloc", "label": "合并后 refcnt==0", "tone": "red"},
+    {"from": "init", "to": "immortal", "label": "sys.intern / local 溢出", "tone": "green", "dashed": true}
+  ],
+  "guards_title": "BRC 核心内存序不变量（gh-119999 / gh-121794）",
+  "guards": [
+    "总引用计数始终为 local + (shared >> 2)；跨核持续 DecRef 可使 shared 暂时为负，但总和恒 >= 0。",
+    "_Py_ExplicitMergeRefcount 与慢路径必须先写 ob_ref_local=0 与 ob_tid=0，再 CAS 写入 _Py_REF_MERGED。",
+    "QUEUED 态时 BRC 队列本身代持 1 份引用，故入队不减计数，合并时传 extra=-1 扣除队列引用。"
+  ],
+  "note": "源码锚点：CPython 3.15.3 Include/refcount.h（_Py_REF_SHARED_SHIFT=2）与 Objects/object.c。"
+}

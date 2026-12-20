@@ -1,0 +1,75 @@
+{
+  "type": "decision_tree",
+  "title": "无 GIL C 扩展选锁先判阻塞回调再定临界区或原语",
+  "subtitle": "按是否重入 Python C API、同步锁对象数与读写比四步落位，规避死锁与状态撕裂",
+  "badge": "选型树",
+  "width": 1220,
+  "nodes": [
+    {
+      "id": "q1",
+      "kind": "question",
+      "label": "1. 临界段内是否可能调用 Python 回调、C API 或 Py_DECREF？",
+      "detail": "含 __hash__ / __eq__ / __del__ / 分配器或容器 API",
+      "tone": "blue"
+    },
+    {
+      "id": "q2",
+      "kind": "question",
+      "label": "2. 需同时保护几个对象/状态？",
+      "detail": "严禁嵌套两层 Py_BEGIN_CRITICAL_SECTION",
+      "tone": "teal"
+    },
+    {
+      "id": "q3",
+      "kind": "question",
+      "label": "3. 纯 C 状态：是否极高频短读 + 极少写且无指针解引用 UAF？",
+      "detail": "不调用任何可能阻塞的 Python 运行时接口",
+      "tone": "amber"
+    },
+    {
+      "id": "r_cs1",
+      "kind": "recommend",
+      "label": "Py_BEGIN_CRITICAL_SECTION / _MUTEX",
+      "detail": "保护单对象或单锁；挂起前先让结构不变量闭合，必要时延迟 Py_DECREF 至锁外",
+      "tone": "green"
+    },
+    {
+      "id": "r_cs2",
+      "kind": "recommend",
+      "label": "Py_BEGIN_CRITICAL_SECTION2",
+      "detail": "自动按地址升序锁双对象；PyDict_Next 迭代须由调用方在循环外加临界区",
+      "tone": "green"
+    },
+    {
+      "id": "r_anti",
+      "kind": "antipattern",
+      "label": "反模式：持原生 PyMutex 回调 Python 或嵌套单锁",
+      "detail": "前者会与临界区/STW/GIL 形成永久死锁，后者因挂起破坏双对象原子性",
+      "tone": "red"
+    },
+    {
+      "id": "r_seqlock",
+      "kind": "recommend",
+      "label": "原子读 / 无锁快路径 + QSBR 延迟释放",
+      "detail": "读多写少热缓存（如类型版本/分派表）免除跨核写共享锁缓存行",
+      "tone": "blue"
+    },
+    {
+      "id": "r_mutex",
+      "kind": "recommend",
+      "label": "1 B PyMutex（纯 C 短临界段）",
+      "detail": "零初始化、不可拷贝移动；长耗时纯 C 计算前先 Py_BEGIN_ALLOW_THREADS detach",
+      "tone": "green"
+    }
+  ],
+  "edges": [
+    {"from": "q1", "to": "q2", "label": "是（可能重入 Python）", "tone": "blue"},
+    {"from": "q1", "to": "q3", "label": "否（纯 C 叶子代码）", "tone": "amber"},
+    {"from": "q2", "to": "r_cs1", "label": "1 个对象/锁", "tone": "green"},
+    {"from": "q2", "to": "r_cs2", "label": "2 个对象/锁", "tone": "green"},
+    {"from": "q2", "to": "r_anti", "label": "嵌套锁 / 持 PyMutex 回调", "tone": "red"},
+    {"from": "q3", "to": "r_seqlock", "label": "读远多于写且热点", "tone": "blue"},
+    {"from": "q3", "to": "r_mutex", "label": "一般读写互斥", "tone": "green"}
+  ],
+  "note": "依据：CPython 3.15.3 Synchronization Primitives 文档、gh-120858、gh-144513、gh-163204。"
+}

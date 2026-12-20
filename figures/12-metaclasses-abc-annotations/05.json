@@ -1,0 +1,61 @@
+{
+  "type": "log_tape",
+  "title": "单条 ABC 负缓存项消耗 184 B 并在交叉继承下平方膨胀",
+  "subtitle": "LP64 下 _add_to_weak_set 每次写入分配 WeakRef + PyCFunction + setentry，7,000 类可达 4.20 GiB",
+  "badge": "内存剖面",
+  "width": 1240,
+  "panels": [
+    {
+      "label": "(a) 每类 _abc_data 仅 64 B，但每条 _abc_negative_cache 负缓存记录实际耗费 184 B（Modules/_abc.c:223）",
+      "replicas": [
+        {
+          "label": "_abc_data",
+          "role": "64 B/类",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "GC+Head (32 B)", "state": "committed"},
+            {"idx": 2, "term": 32, "cmd": "registry * (8 B)", "state": "committed"},
+            {"idx": 3, "term": 40, "cmd": "cache/neg (16 B)", "state": "committed"},
+            {"idx": 4, "term": 56, "cmd": "version (8 B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "单条负缓存项",
+          "role": "184 B/项",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "WeakRef (80 B)", "state": "committed"},
+            {"idx": 2, "term": 80, "cmd": "CFunction (72 B)", "state": "committed"},
+            {"idx": 3, "term": 152, "cmd": "setentry (32 B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "带回调的弱引用不可复用：每次 _add_to_weak_set 都新分配 80 B 弱引用与 72 B _destroy 回调对象"
+    },
+    {
+      "label": "(b) 双分支交叉 issubclass 检查条目数呈 N^2/2 + N 增长（calc/12.py 复算模型）",
+      "replicas": [
+        {
+          "label": "内存阶梯",
+          "role": "184 B × 条目",
+          "icon": "bolt",
+          "tone": "amber",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 500, "cmd": "500类: 22.02 MiB", "state": "committed"},
+            {"idx": 2, "term": 1000, "cmd": "1k类: 87.91 MiB", "state": "committed"},
+            {"idx": 3, "term": 4000, "cmd": "4k类: 1.37 GiB", "state": "committed"},
+            {"idx": 4, "term": 7000, "cmd": "7k类: 4.20 GiB", "state": "conflict"},
+            {"idx": 5, "term": 10000, "cmd": "10k类: 8.57 GiB", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "7,000 类预测值 4.20 GiB 与 pydantic#11605 实测 memray 破 4 GB 高度吻合；10,000 类直逼 8.57 GiB 触发 OOM"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Modules/_abc.c:58-68,223-257；算例见 calc/12.py。"
+}

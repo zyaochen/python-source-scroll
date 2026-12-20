@@ -1,0 +1,27 @@
+{
+  "type": "spacetime",
+  "title": "零参数 super() 借 __classcell__ 跳过对象分配",
+  "subtitle": "从编译期插入 __classcell__、type.__new__ 回填定义类，到 Python 3.12+ LOAD_SUPER_ATTR_METHOD 免造代理对象",
+  "badge": "super 全链路",
+  "width": 1160,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "comp", "label": "Symtable / Codegen", "role": "编译期符号分析", "tone": "amber", "icon": "clock"},
+    {"id": "meta", "label": "type.__new__", "role": "回填 __classcell__", "tone": "blue", "icon": "crown"},
+    {"id": "vm", "label": "CEval / super", "role": "零分配方法查找", "tone": "green", "icon": "bolt"}
+  ],
+  "events": [
+    {"node": "comp", "t": 1.2, "t2": 3.0, "kind": "gc_pause", "label": "检出 super/__class__ -> 建自由变量槽", "pos": "above", "tone": "amber"},
+    {"node": "meta", "t": 4.2, "t2": 6.0, "kind": "gc_pause", "label": "先填 Cell = cls 再删字典键（早于类装饰器）", "pos": "above", "tone": "blue"},
+    {"node": "vm", "t": 7.2, "t2": 9.2, "kind": "gc_pause", "label": "直接 _PySuper_Lookup（省 56 B + 64 B）", "pos": "above", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "comp", "to": "meta", "t1": 3.1, "t2": 4.0, "label": "类体命名空间写入 __classcell__", "mono": true, "tone": "amber"},
+    {"from": "meta", "to": "vm", "t1": 6.1, "t2": 7.0, "label": "方法 func_closure 持已填充的 Cell", "mono": true, "tone": "blue"},
+    {"from": "comp", "to": "vm", "t1": 7.0, "t2": 7.4, "label": "发射 LOAD_SUPER_ATTR (bit0=方法 bit1=显式)", "mono": true, "tone": "green"}
+  ],
+  "callouts": [
+    {"node": "meta", "t": 5.1, "text": "自定义元类若新建 attrs 字典却漏传 __classcell__（Django #7653），type.__new__ 无从填表并抛出 RuntimeError。", "side": "bottom", "tone": "red"}
+  ],
+  "note": "源码锚点：CPython 3.15.3 Python/symtable.c:982、Python/codegen.c:1650、Objects/typeobject.c:4776 与 Python/bytecodes.c:2761。"
+}

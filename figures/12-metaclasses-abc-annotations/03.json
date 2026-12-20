@@ -1,0 +1,41 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "多继承元类冲突需收敛到唯一共同派生元类",
+  "subtitle": "_PyType_CalculateMetaclass 要求最终元类是所有基类元类的非严格子类，否则直接抛出 TypeError",
+  "badge": "元类偏序",
+  "width": 1140,
+  "body_height": 470,
+  "nodes": [
+    {"id": "type", "label": "type", "tag": "根元类", "angle": -90, "tone": "slate", "icon": "crown"},
+    {"id": "meta_a", "label": "MetaA", "tag": "如 ABCMeta", "angle": -20, "tone": "amber", "icon": "server"},
+    {"id": "meta_b", "label": "MetaB", "tag": "如 ModelMeta", "angle": 200, "tone": "amber", "icon": "server"},
+    {"id": "conflict", "label": "class C(A, B)", "tag": "无公共子类报错", "angle": 125, "tone": "red", "icon": "crash"},
+    {"id": "merged", "label": "MetaAB(A, B)", "tag": "显式收敛元类", "angle": 55, "tone": "green", "icon": "bolt"}
+  ],
+  "groups": [
+    {"label": "互不为子类的冲突元类对", "members": ["meta_a", "meta_b", "conflict"], "tone": "red"},
+    {"label": "满足偏序收敛的合法链", "members": ["type", "meta_a", "merged"], "tone": "green"}
+  ],
+  "edges": [
+    {"from": "type", "to": "meta_a", "label": "issubclass", "tone": "slate", "curve": -12},
+    {"from": "type", "to": "meta_b", "label": "issubclass", "tone": "slate", "curve": 12},
+    {"from": "meta_a", "to": "conflict", "label": "不兼容 MetaB", "tone": "red", "dashed": true, "curve": 16},
+    {"from": "meta_b", "to": "conflict", "label": "TypeError 冲突", "tone": "red", "dashed": true, "curve": -16},
+    {"from": "meta_a", "to": "merged", "label": "共同派生", "tone": "green", "curve": -10},
+    {"from": "meta_b", "to": "merged", "label": "线性化收口", "tone": "green", "curve": 18}
+  ],
+  "side_notes": [
+    {
+      "title": "判定规则",
+      "text": "Objects/typeobject.c:4179 遍历 bases，逐个检查 PyType_IsSubtype(winner, tmptype) 或反向成立；一旦两者互不派生即刻抛 metaclass conflict。",
+      "tone": "red"
+    },
+    {
+      "title": "根治策略",
+      "text": "优先把子类注册、字段绑定改写为 PEP 487 的 __init_subclass__ 与 __set_name__，让所有基类保持纯 type 元类，消除组合爆炸。",
+      "tone": "green"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Objects/typeobject.c:4179-4212（_PyType_CalculateMetaclass）。"
+}

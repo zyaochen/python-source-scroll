@@ -1,0 +1,60 @@
+{
+  "type": "log_tape",
+  "title": "延迟注解把类与函数元数据藏进隐藏键和专用槽位",
+  "subtitle": "CPython 3.15.3 在类字典隔离 __annotate_func__ / __annotations_cache__，在函数结构新增 8 B 指针",
+  "badge": "存储布局",
+  "width": 1240,
+  "panels": [
+    {
+      "label": "(a) 类对象 tp_dict：PEP 649 把注解与描述符解耦，避免实例误继承或覆盖 type.__annotations__（Objects/typeobject.c）",
+      "replicas": [
+        {
+          "label": "定义刚完成",
+          "role": "零求值零字典",
+          "icon": "bolt",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "__module__/qual", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "__annotate_func__", "state": "committed"},
+            {"idx": 3, "term": 3, "cmd": "无 __annotations__", "state": "pending"}
+          ]
+        },
+        {
+          "label": "首次访问后",
+          "role": "按需缓存结果",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "__annotate_func__", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "annotations_cache", "state": "committed"},
+            {"idx": 3, "term": 3, "cmd": "PyType_Modified()", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "旧元类若直接读 namespace['__annotations__'] 将拿到 KeyError；须改用 annotationlib.get_annotate_from_class_namespace()"
+    },
+    {
+      "label": "(b) PyFunctionObject（LP64 标准构建 168 B，含 16 B PyGC_Head；Include/cpython/funcobject.h）",
+      "replicas": [
+        {
+          "label": "PyFunction",
+          "role": "168 B (+8 B)",
+          "icon": "crown",
+          "tone": "blue",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "GC+Head (32 B)", "state": "committed"},
+            {"idx": 2, "term": 32, "cmd": "COMMON×8 (64 B)", "state": "committed"},
+            {"idx": 3, "term": 96, "cmd": "doc/dict/mod (32 B)", "state": "committed"},
+            {"idx": 4, "term": 128, "cmd": "anno+fn (16 B)", "state": "committed"},
+            {"idx": 5, "term": 144, "cmd": "tp/vc/ver (24 B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "仅增加 8 B func_annotate 指针，12,000 个单元冷启动即可跳过 150 ms 急切求值，缩至 3.60 ms（41.7x）"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Objects/typeobject.c:2188-2408、Include/cpython/funcobject.h:36-62；算例见 calc/12.py。"
+}

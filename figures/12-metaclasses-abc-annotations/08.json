@@ -1,0 +1,61 @@
+{
+  "type": "matrix_diff",
+  "title": "类定制与注解三代方案在启动、内存与冲突率上的取舍",
+  "subtitle": "对照 12,000 单元 10% 运行时反射算例（calc/12.py）与类创建扩展机制的工程代价",
+  "badge": "方案对照",
+  "width": 1180,
+  "name_col_width": 200,
+  "name_col_title": "机制组合",
+  "columns": ["冷启动与反射耗时", "内存与缓存风险", "多继承与作用域边界", "典型适用场景"],
+  "rows": [
+    {
+      "name": "急切注解（3.6 默认）",
+      "subtitle": "导入期全量求值",
+      "badge": "高启动税",
+      "tone": "slate",
+      "cells": [
+        "导入 150.00 ms + 反射 0.24 ms = 150.24 ms",
+        "3.94 MiB，未读取的函数也构造泛型与字典",
+        "不支持无引号前向引用与循环类型引用",
+        "仅作历史基线，3.14+ 已被 PEP 649 替代"
+      ]
+    },
+    {
+      "name": "PEP 563 字符串化",
+      "subtitle": "future annotations",
+      "badge": "已弃用",
+      "tone": "amber",
+      "cells": [
+        "导入 15.00 ms + 反射 210.00 ms = 225.00 ms",
+        "2.11 MiB，但运行时 eval 触发高频编译分配",
+        "丢失局部闭包与非全局名，eval() 极易 NameError",
+        "仅限兼容 3.13 及更早版本的纯静态类型代码"
+      ]
+    },
+    {
+      "name": "PEP 649 / 749 默认",
+      "subtitle": "__annotate__ 延迟",
+      "badge": "3.14+ 默认",
+      "tone": "blue",
+      "cells": [
+        "导入 3.60 ms + 反射 15.00 ms = 18.60 ms",
+        "2.39 MiB，仅 10% 被反射单元物化注解字典",
+        "保留完整词法闭包，支持 VALUE/FORWARDREF/STRING",
+        "Pydantic/FastAPI/SQLAlchemy 与常规工程首选"
+      ]
+    },
+    {
+      "name": "ABCMeta vs PEP 487",
+      "subtitle": "元类钩子对照",
+      "badge": "扩展取舍",
+      "tone": "green",
+      "cells": [
+        "纯 type MRO 检查为纳秒级，ABCMeta 慢数十倍",
+        "ABCMeta 交叉检查 4,000 类可达 1.37 GiB 负缓存",
+        "__init_subclass__ 与 __set_name__ 零元类冲突",
+        "免元类覆 90% 定制；仅需虚拟子类才用 ABCMeta"
+      ]
+    }
+  ],
+  "note": "耗时与内存口径见 calc/12.py（10,000 函数 + 2,000 类，每单元 5 条注解，10% 运行时反射）。"
+}

@@ -1,0 +1,30 @@
+{
+  "type": "spacetime",
+  "title": "单次同步阻塞会冻结循环并制造尾延迟与定时漂移",
+  "subtitle": "800 req/s 基线（0.25 ms/req）下混入 50 ms 同步块：40 个请求与健康探针全线积压，恢复窗口达 62.5 ms",
+  "badge": "阻塞放大",
+  "width": 1160,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "bad", "label": "阻塞协程", "role": "同步解析 / 阻塞 I/O", "tone": "red", "icon": "crash"},
+    {"id": "loop", "label": "事件循环线程", "role": "唯一 OS 线程", "tone": "blue", "icon": "clock"},
+    {"id": "reqs", "label": "并发请求与探针", "role": "800 req/s + /health", "tone": "amber", "icon": "server"},
+    {"id": "timer", "label": "超时定时器", "role": "asyncio.timeout()", "tone": "purple", "icon": "bolt"}
+  ],
+  "events": [
+    {"node": "bad", "t": 1.2, "t2": 5.6, "kind": "gc_pause", "label": "同步阻塞 50 ms（不让出控制权）", "pos": "above", "tone": "red"},
+    {"node": "loop", "t": 1.2, "t2": 5.6, "kind": "gc_pause", "label": "无法返回 select() 与 _ready", "pos": "above", "tone": "red"},
+    {"node": "reqs", "t": 5.8, "t2": 8.0, "kind": "gc_pause", "label": "积压 40 请求排空耗时 12.5 ms", "pos": "above", "tone": "amber"},
+    {"node": "timer", "t": 6.2, "kind": "dot", "label": "定时漂移超 50 ms 才触发", "tone": "purple"}
+  ],
+  "messages": [
+    {"from": "reqs", "to": "loop", "t1": 2.0, "t2": 2.8, "label": "新请求与 /health 滞留内核 socket", "mono": false, "tone": "amber"},
+    {"from": "timer", "to": "loop", "t1": 3.4, "t2": 4.2, "label": "到期 _when 无法搬入 _ready", "mono": false, "tone": "purple"},
+    {"from": "bad", "to": "loop", "t1": 5.6, "t2": 6.0, "label": "阻塞返回，恢复 _run_once", "mono": false, "tone": "blue"},
+    {"from": "loop", "to": "reqs", "t1": 7.6, "t2": 8.8, "label": "最坏首步延迟达 60.0 ms", "mono": false, "tone": "red"}
+  ],
+  "callouts": [
+    {"node": "loop", "t": 7.0, "text": "单次 50 ms 阻塞在 800 req/s 下制造 62.5 ms 恢复窗口；vLLM #34789 卸载预处理后 /health P99 由 1641.53 ms 降至 18.88 ms。", "side": "bottom", "tone": "red"}
+  ],
+  "note": "算例见 calc/10.py；实测对照来源：vllm-project/vllm#34789。"
+}

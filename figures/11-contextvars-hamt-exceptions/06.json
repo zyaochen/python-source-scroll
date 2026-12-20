@@ -1,0 +1,40 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "异常追踪链借栈帧形成闭环引用需显式清帧斩断",
+  "subtitle": "异常实例持有 __traceback__ 与 __context__，追踪节点强引用 PyFrameObject 及其全部局部变量",
+  "badge": "引用环",
+  "width": 1140,
+  "body_height": 470,
+  "nodes": [
+    {"id": "exc", "label": "Exception 实例", "tag": "88 B（滞留队列/句柄）", "angle": -90, "tone": "red", "icon": "crash"},
+    {"id": "tb", "label": "PyTracebackObject", "tag": "56 B（tb_next 链表）", "angle": -18, "tone": "amber", "icon": "bolt"},
+    {"id": "frame", "label": "PyFrameObject", "tag": "物化栈帧（~256 B）", "angle": 54, "tone": "amber", "icon": "server"},
+    {"id": "locals", "label": "f_locals / 局部槽", "tag": "含 e 与 2–100 MiB 载荷", "angle": 126, "tone": "red", "icon": "crash"},
+    {"id": "ctx_exc", "label": "__context__ / __cause__", "tag": "嵌套异常子链", "angle": 198, "tone": "purple", "icon": "clock"}
+  ],
+  "groups": [
+    {"label": "主闭环（引用计数永不归零，需循环 GC 或断链）", "members": ["exc", "tb", "frame", "locals"], "tone": "red"},
+    {"label": "常被遗漏的次级链（Celery #8882 根因之一）", "members": ["exc", "ctx_exc"], "tone": "purple"}
+  ],
+  "edges": [
+    {"from": "exc", "to": "tb", "label": "__traceback__", "tone": "red", "curve": 14},
+    {"from": "tb", "to": "frame", "label": "tb_frame 强引用", "tone": "amber", "curve": 14},
+    {"from": "frame", "to": "locals", "label": "localsplus + 载荷", "tone": "red", "curve": 14},
+    {"from": "locals", "to": "exc", "label": "局部名 e（PEP 3110 清零点）", "tone": "red", "dashed": true, "curve": 18},
+    {"from": "exc", "to": "ctx_exc", "label": "递归链各持独立 tb", "tone": "purple", "curve": -16}
+  ],
+  "side_notes": [
+    {
+      "title": "编译器自救（PEP 3110）",
+      "text": "Python/codegen.c 为 except E as e 自动合成 try/finally: e = None; del e，但异常逃逸进列表/缓存/DataQueue 后该保护失效。",
+      "tone": "blue"
+    },
+    {
+      "title": "彻底断链两步法",
+      "text": "先对主异常、__context__、__cause__ 及 ExceptionGroup.exceptions 递归调用 traceback.clear_frames()，再将 exc.__traceback__ 置 None（1,000 条 2 MiB 帧可减负 99.88%）。",
+      "tone": "green"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Python/traceback.c、Objects/frameobject.c、Lib/traceback.py；算例见 calc/11.py。"
+}

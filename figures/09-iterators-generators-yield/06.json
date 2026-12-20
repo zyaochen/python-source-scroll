@@ -1,0 +1,30 @@
+{
+  "type": "state_machine",
+  "title": "PEP 479 与深度一快路径收口异常与退出语义",
+  "subtitle": "Python/codegen.c 虚拟清理块、Python/intrinsics.c 转换与 Objects/genobject.c:499 关闭分流",
+  "badge": "退出与异常流",
+  "width": 1180,
+  "row_height": 176,
+  "states": [
+    {"id": "running", "label": "生成器执行/挂起点", "sub": "外层包 SETUP_CLEANUP(PEP 479)", "row": 0, "col": 0, "tone": "blue", "icon": "bolt"},
+    {"id": "ret_val", "label": "正常 return v", "sub": "封装 StopIteration(v) / None", "row": 0, "col": 1, "tone": "green", "icon": "server"},
+    {"id": "pep479", "label": "PEP 479 拦截转换", "sub": "INTRINSIC_STOPITERATION_ERROR", "row": 0, "col": 2, "tone": "red", "icon": "crash"},
+    {"id": "fast_close", "label": "DEPTH1 快关路径", "sub": "无 try/finally 与监控，0 异常分配", "row": 1, "col": 0, "tone": "green", "icon": "bolt"},
+    {"id": "genexit", "label": "注入 GeneratorExit", "sub": "展开 try/finally 释放外部句柄", "row": 1, "col": 1, "tone": "amber", "icon": "clock"},
+    {"id": "ignored", "label": "RuntimeError: ignored", "sub": "捕获后再次 yield 触发硬报错", "row": 1, "col": 2, "tone": "red", "icon": "crash"}
+  ],
+  "transitions": [
+    {"from": "running", "to": "ret_val", "label": "RETURN_VALUE", "tone": "green", "curve": -18},
+    {"from": "running", "to": "pep479", "label": "内部裸 next()/raise StopIteration", "tone": "red", "curve": -38},
+    {"from": "running", "to": "fast_close", "label": "close() 且 RESUME_OPARG_DEPTH1_MASK", "tone": "green", "curve": -18},
+    {"from": "running", "to": "genexit", "label": "close() 存在活跃 try/finally", "tone": "amber", "curve": 18},
+    {"from": "genexit", "to": "ret_val", "label": "3.13+ return v 由 close() 返回", "tone": "green", "style": "dashed", "curve": -18},
+    {"from": "genexit", "to": "ignored", "label": "except/finally 内再次 yield", "tone": "red", "curve": 18}
+  ],
+  "guards_title": "退出契约守卫（Objects/genobject.c & Python/intrinsics.c）",
+  "guards": [
+    "PEP 479 将 StopIteration 转为 RuntimeError 并挂 __cause__/__context__，彻底杜绝静默截断",
+    "关闭 100,000 个无清理块挂起生成器走 DEPTH1 快路径可省约 7.63 MiB GeneratorExit 瞬态分配（calc/09.py）"
+  ],
+  "note": "源码锚点：CPython 3.15.3 Python/codegen.c:1236、Python/intrinsics.c:141 与 Objects/genobject.c:499-540。"
+}

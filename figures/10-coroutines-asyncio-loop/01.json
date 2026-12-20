@@ -1,0 +1,62 @@
+{
+  "type": "evolution_chain",
+  "title": "Python 异步从生成器协程演进至结构化并发与自省",
+  "subtitle": "从 PEP 3156 到 CPython 3.15：每一代都收紧语义与诊断短板，也带来新的调度与取消约束",
+  "badge": "演进链",
+  "width": 1160,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "3.4",
+      "title": "PEP 3156 生成器协程",
+      "problem": "回调地狱难维护，标准库缺少统一事件循环与 I/O 抽象",
+      "breakthrough": "以 @asyncio.coroutine + yield from 搭建 Future/Task 与循环内核",
+      "new_pain": "协程与普通生成器混用，忘写 yield from 仅返回生成器而不报错",
+      "tone": "slate"
+    },
+    {
+      "era": "3.5–3.7",
+      "title": "原生 async/await 与 C 加速",
+      "problem": "装饰器语法割裂且纯 Python Future/Task 调度开销过高",
+      "breakthrough": "PEP 492 引入 PyCoroObject，PEP 525 补异步生成器，_asyncio C 化",
+      "new_pain": "gather/create_task 缺少生命周期围栏，异常泄露与任务孤儿频发",
+      "tone": "amber"
+    },
+    {
+      "era": "3.11–3.12",
+      "title": "TaskGroup 与急切首步",
+      "problem": "散养任务难取消、超时与外部取消难区分、短协程入队开销大",
+      "breakthrough": "PEP 654 交付 TaskGroup/ExceptionGroup、uncancel 计数与 eager_task_factory",
+      "new_pain": "全局 WeakSet 拖慢海量任务且不利无 GIL；急切首步引入取消边界坑",
+      "tone": "teal"
+    },
+    {
+      "era": "3.14–3.15",
+      "title": "每线程链表与进程外自省",
+      "problem": "线上卡死难还原等待树，多线程/无 GIL 下全局任务表争用严重",
+      "breakthrough": "每线程侵入式双向链表 + AsyncioDebug 节 + ps/pstree + TaskGroup.cancel()",
+      "new_pain": "协作式单线程仍怕同步阻塞；create_task 依旧不保强引用",
+      "tone": "blue"
+    }
+  ],
+  "branches": [
+    {
+      "title": "标准 SelectorEventLoop（epoll / kqueue）",
+      "detail": "零外部依赖、完整支持 debug 慢回调告警与 3.14/3.15 进程外任务树自省",
+      "tone": "blue"
+    },
+    {
+      "title": "第三方 uvloop（Cython + libuv）",
+      "detail": "将循环与 I/O 下沉至 C 层，高吞吐网络服务可达标准循环 2–4 倍性能",
+      "tone": "green"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "核心判断",
+      "text": "CPython 3.15 已把 asyncio 补成结构化并发 + 零侵入自省体系，但协作式调度底线未变。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：CPython 3.15.3 源码与 PEP 3156 / 492 / 525 / 654 / 768。"
+}

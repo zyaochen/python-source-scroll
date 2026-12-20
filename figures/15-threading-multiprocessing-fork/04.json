@@ -1,0 +1,30 @@
+{
+  "type": "spacetime",
+  "title": "多线程进程 fork 继承外部 C 锁导致子进程永久死锁",
+  "subtitle": "CPython 只能重置自身 import 锁与注册了 at_fork 的锁，无法触及 OpenSSL / OpenMP / gRPC 等原生互斥锁",
+  "badge": "死锁时序",
+  "width": 1160,
+  "lane_height": 110,
+  "nodes": [
+    {"id": "t_bg", "label": "父进程后台线程", "role": "OTel / OpenMP / gRPC", "tone": "amber", "icon": "server"},
+    {"id": "c_lock", "label": "外部 C 互斥锁", "role": "OpenSSL / malloc / OMP", "tone": "red", "icon": "clock"},
+    {"id": "t_main", "label": "父进程调用线程", "role": "执行 os.fork()", "tone": "blue", "icon": "crown"},
+    {"id": "child", "label": "fork 子进程", "role": "仅克隆调用线程", "tone": "red", "icon": "crash"}
+  ],
+  "messages": [
+    {"from": "t_bg", "to": "c_lock", "t1": 0.8, "t2": 1.6, "label": "1. 获取外部 C 锁（如 SSL_CTX_new）", "tone": "amber"},
+    {"from": "t_main", "to": "child", "t1": 2.6, "t2": 3.6, "label": "2. PyOS_BeforeFork() → fork() 克隆锁位", "tone": "blue"},
+    {"from": "t_bg", "to": "c_lock", "t1": 4.6, "t2": 5.5, "label": "3. 父进程后台线程正常放锁（仅改父页）", "tone": "green"},
+    {"from": "child", "to": "c_lock", "t1": 6.6, "t2": 7.6, "label": "4. 子进程调 ssl.SSLContext() 尝试加锁", "tone": "red", "style": "drop"}
+  ],
+  "events": [
+    {"node": "t_bg", "t": 3.4, "label": "子进程中该线程已蒸发", "tone": "red", "kind": "crash", "pos": "above"},
+    {"node": "c_lock", "t": 1.8, "t2": 4.4, "label": "父进程持锁窗口", "tone": "amber", "kind": "gc_pause", "pos": "above"},
+    {"node": "child", "t": 4.4, "label": "PyOS_AfterFork_Child 仅重置 Python 锁", "tone": "blue", "kind": "dot", "pos": "above"},
+    {"node": "child", "t": 7.7, "t2": 9.5, "label": "锁主不存在，永久挂死", "tone": "red", "kind": "gc_pause", "pos": "above"}
+  ],
+  "callouts": [
+    {"node": "t_main", "t": 2.8, "text": "PyOS_BeforeFork 只停 Python 线程，拦不住已释放 GIL 进入 C 态的线程", "side": "bottom", "tone": "amber"}
+  ],
+  "note": "源码锚点：CPython 3.15.3 Modules/posixmodule.c（PyOS_BeforeFork / PyOS_AfterFork_Child）与 apache/airflow#71707。"
+}

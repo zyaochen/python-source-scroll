@@ -1,0 +1,27 @@
+{
+  "type": "state_machine",
+  "title": "TaskObj 以 fut_blocking 握手与三态机驱动协程挂起唤醒",
+  "subtitle": "Modules/_asynciomodule.c 通过 FutureIter.am_send 与 task_step_handle_result_impl 防止误用裸 yield",
+  "badge": "调度状态机",
+  "width": 1140,
+  "row_height": 180,
+  "states": [
+    {"id": "pending", "label": "STATE_PENDING", "sub": "就绪入 _ready 等 task_step", "row": 0, "col": 0, "tone": "blue", "icon": "bolt"},
+    {"id": "waiting", "label": "挂起等 fut_waiter", "sub": "已挂 TaskWakeupDef 回调", "row": 0, "col": 1, "tone": "amber", "icon": "zzz"},
+    {"id": "finished", "label": "STATE_FINISHED", "sub": "存 result 或 exception 并退链", "row": 1, "col": 0, "tone": "green", "icon": "crown"},
+    {"id": "cancelled", "label": "STATE_CANCELLED", "sub": "抛出 CancelledError 退出并退链", "row": 1, "col": 1, "tone": "red", "icon": "crash"}
+  ],
+  "transitions": [
+    {"from": "pending", "to": "waiting", "label": "yield Future (fut_blocking=1 -> 清 0)", "tone": "amber", "curve": -24},
+    {"from": "waiting", "to": "pending", "label": "Future 完成 -> task_wakeup -> call_soon", "tone": "blue", "curve": -24},
+    {"from": "pending", "to": "finished", "label": "PYGEN_RETURN / 普通异常", "tone": "green", "curve": 18},
+    {"from": "pending", "to": "cancelled", "label": "throw(CancelledError) 未被吞掉", "tone": "red", "curve": 16},
+    {"from": "waiting", "to": "cancelled", "label": "cancel() 穿透 waiter -> 唤醒抛错", "tone": "red", "curve": 22}
+  ],
+  "guards_title": "C 层握手不变量（Modules/_asynciomodule.c）",
+  "guards": [
+    "FutureIter_am_send 首次挂起置 fut_blocking=1，Task 接收后立即清 0 并校验 fut_loop == task_loop",
+    "await asyncio.sleep(0) 走裸 yield None，跳过 Future 分配直接 task_call_step_soon 入下一轮 _ready"
+  ],
+  "note": "源码锚点：CPython 3.15.3 Modules/_asynciomodule.c:1824-1850、3072-3448。"
+}

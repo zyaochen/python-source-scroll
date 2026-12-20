@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "上下文隔离、异常清理与异常组捕获的四步选型树",
+  "subtitle": "在异步服务中按执行边界与异常处理路径快速落位，避开串味、OOM 泄漏与捕获漏网",
+  "badge": "选型树",
+  "width": 1180,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "需要跨异步/线程边界\n传递请求级状态？", "tone": "blue"},
+    {"id": "q2", "kind": "question", "label": "是否跨越 ThreadPool\n或异步生成器 yield？", "tone": "blue"},
+    {"id": "r_cv", "kind": "recommend", "label": "直接用 ContextVar\n+ 3.14 with token", "detail": "asyncio Task 默认 O(1) 64 B 复制；纯 ASGI 中间件同 Task 零断裂", "tone": "green"},
+    {"id": "r_bridge", "kind": "recommend", "label": "asyncio.to_thread()\n+ contextlib.aclosing", "detail": "线程池显式 copy_context().run；异步生成器退出即刻 aclose", "tone": "green"},
+    {"id": "q3", "kind": "question", "label": "异常需跨请求留存\n或进入并发 TaskGroup？", "tone": "amber"},
+    {"id": "r_clear", "kind": "recommend", "label": "提取摘要 + 递归\nclear_frames()", "detail": "同步清 __context__/__cause__ 与队列 _exception，断 tb_frame 环", "tone": "teal"},
+    {"id": "r_star", "kind": "recommend", "label": "边界改用 except*\n（禁单 except 吞组）", "detail": "按异常类型保形分裂；绝不在 except 块内折叠重抛造 __context__ 环", "tone": "blue"},
+    {"id": "anti", "kind": "antipattern", "label": "反模式警示", "detail": "Token 塞入同 ContextVar 字典 / 模块单例异常复用 / BaseHTTPMiddleware 吞组", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "q2", "label": "是（状态传播）", "tone": "blue"},
+    {"from": "q1", "to": "q3", "label": "否（异常治理）", "tone": "amber"},
+    {"from": "q2", "to": "r_cv", "label": "否（同环纯协程）", "tone": "green"},
+    {"from": "q2", "to": "r_bridge", "label": "是（跨池/生成器）", "tone": "green"},
+    {"from": "q3", "to": "r_clear", "label": "需留存/重试缓冲", "tone": "teal"},
+    {"from": "q3", "to": "r_star", "label": "TaskGroup 多路并发", "tone": "blue"},
+    {"from": "q3", "to": "anti", "label": "混用反模式", "tone": "red"}
+  ],
+  "note": "综合 CPython 3.15.3 语义与 Datadog #148891、Celery #8882、aiohttp #10535、Starlette #2893 复盘经验。"
+}

@@ -1,0 +1,30 @@
+{
+  "type": "spacetime",
+  "title": "PEP 649 用虚拟全局与就地变形把函数重放为前向引用",
+  "subtitle": "Lib/annotationlib.py 遇到未定义名称时以 _StringifierDict 重绑 __code__ 并以 Format=2 重放",
+  "badge": "求值时序",
+  "width": 1200,
+  "lane_height": 102,
+  "nodes": [
+    {"id": "caller", "label": "get_annotations()", "role": "Lib/annotationlib.py", "tone": "blue", "icon": "bolt"},
+    {"id": "ann", "label": "__annotate__(fmt)", "role": "编译器生成字节码", "tone": "purple", "icon": "server"},
+    {"id": "sdict", "label": "_StringifierDict", "role": "拦截缺失名 + transmogrify", "tone": "green", "icon": "crown"}
+  ],
+  "events": [
+    {"node": "ann", "t": 1.7, "kind": "dot", "label": "format > 2 抛 NotImplementedError", "tone": "amber"},
+    {"node": "sdict", "t": 4.4, "t2": 6.4, "kind": "gc_pause", "label": "__missing__ 构造 AST 代理", "pos": "above", "tone": "green"},
+    {"node": "sdict", "t": 7.8, "kind": "dot", "label": "__class__ = ForwardRef 变形", "tone": "blue"}
+  ],
+  "messages": [
+    {"from": "caller", "to": "ann", "t1": 0.8, "t2": 1.5, "label": "annotate(FORWARDREF=3)", "mono": true, "tone": "blue"},
+    {"from": "ann", "to": "caller", "t1": 2.0, "t2": 2.7, "label": "NotImplementedError", "mono": true, "tone": "amber"},
+    {"from": "caller", "to": "sdict", "t1": 3.1, "t2": 3.9, "label": "FunctionType(__code__, sdict)", "mono": true, "tone": "green"},
+    {"from": "sdict", "to": "ann", "t1": 4.1, "t2": 4.8, "label": "重放 FAKE_GLOBALS=2", "mono": true, "tone": "purple"},
+    {"from": "ann", "to": "sdict", "t1": 6.5, "t2": 7.3, "label": "返回真实值 + _Stringifier", "tone": "purple"},
+    {"from": "sdict", "to": "caller", "t1": 8.2, "t2": 9.1, "label": "返回 ForwardRef 字典", "tone": "blue"}
+  ],
+  "callouts": [
+    {"node": "sdict", "t": 7.6, "text": "_Stringifier 与 ForwardRef 共享完全相同的 _SLOTS，使 transmogrify() 可通过改写 __class__ 零拷贝变形。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "源码锚点：CPython 3.15.3 Python/codegen.c:712-731 与 Lib/annotationlib.py:733-886。"
+}

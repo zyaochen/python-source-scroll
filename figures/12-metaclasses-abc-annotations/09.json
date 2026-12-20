@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "类扩展与类型检查先判虚拟子类与作用域再选机制",
+  "subtitle": "围绕是否改造命名空间、是否需要虚拟子类及是否含前向注解逐层分流，规避冲突与雪崩",
+  "badge": "选型树",
+  "width": 1160,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "类定制是否必须拦截类体命名空间（__prepare__）或重载类对象本身运算？"},
+    {"id": "o_meta", "kind": "recommend", "label": "编写最小自定义元类", "detail": "透传 __classcell__，读取注解改用 get_annotate_from_class_namespace()", "tone": "purple"},
+    {"id": "q2", "kind": "question", "label": "仅做子类注册、参数校验或让字段描述符感知属性名？"},
+    {"id": "o_487", "kind": "recommend", "label": "PEP 487：__init_subclass__ + __set_name__", "detail": "保持纯 type 元类，零多继承冲突，保留 PyType_CheckExact 纳秒快路径", "tone": "green"},
+    {"id": "q3", "kind": "question", "label": "接口校验是否必须靠 register() 接纳无继承关系的第三方类？"},
+    {"id": "o_abc", "kind": "recommend", "label": "ABCMeta（固定小规模层级）", "detail": "禁止请求热路径动态建类或定时 register()，避免触发全局计数失效", "tone": "amber"},
+    {"id": "o_proto", "kind": "recommend", "label": "静态 typing.Protocol 或显式基类 MRO 检查", "detail": "类型检查交由静态分析器，运行时仅做精确类型或属性检查", "tone": "blue"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：在动态建类服务中给热基类挂 ABCMeta 并直读 __annotations__", "detail": "交叉 issubclass 引发 O(N^2) WeakRef 膨胀，直读命名空间字典在 3.14+ 触发 KeyError", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_meta", "label": "是（需定制类对象本身）", "tone": "purple"},
+    {"from": "q1", "to": "q2", "label": "否", "tone": "green"},
+    {"from": "q2", "to": "o_487", "label": "是（覆盖约 90% 场景）", "tone": "green"},
+    {"from": "q2", "to": "q3", "label": "否（需抽象接口校验）", "tone": "blue"},
+    {"from": "q3", "to": "o_abc", "label": "是（强需虚拟子类）", "tone": "amber"},
+    {"from": "q3", "to": "o_proto", "label": "否（避免运行期 ABC 税）", "tone": "blue"},
+    {"from": "o_abc", "to": "warn", "label": "线上高危红线", "tone": "red"}
+  ],
+  "note": "依据 CPython 3.15.3 Objects/typeobject.c、Modules/_abc.c 与 Lib/annotationlib.py 机制边界。"
+}

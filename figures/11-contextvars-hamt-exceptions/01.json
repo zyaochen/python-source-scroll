@@ -1,0 +1,62 @@
+{
+  "type": "evolution_chain",
+  "title": "上下文与异常传播从线程局部演进至持久化树与异常组",
+  "subtitle": "异步协程打破一线程一请求前提后，CPython 同步重写了上下文隔离载体与并发多异常传播协议",
+  "badge": "演进链",
+  "width": 1160,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "2.4–3.6",
+      "title": "threading.local 与单异常链",
+      "problem": "多线程需要隔离请求态，异常需保留栈帧与因果链（PEP 3110/3134）",
+      "breakthrough": "TLS 字典绑定 OS 线程，异常内嵌 __traceback__ 与自动 del e 断环",
+      "new_pain": "单线程跑数千协程时 TLS 串味；并发失败只能丢弃次要异常",
+      "tone": "slate"
+    },
+    {
+      "era": "3.7（PEP 567）",
+      "title": "ContextVar 与 32 路 HAMT",
+      "problem": "每次切协程或建 Task 若浅拷贝 dict（O(N)），高并发内存与 CPU 难以承受",
+      "breakthrough": "Python/hamt.c 引入不可变 32 路字典树，copy_context 降至 O(1)（64 B）",
+      "new_pain": "PEP 568 延期致异步生成器不自动隔离；线程池不自动继承上下文",
+      "tone": "blue"
+    },
+    {
+      "era": "3.11（PEP 654/678）",
+      "title": "ExceptionGroup 与 except*",
+      "problem": "asyncio.TaskGroup 并发多子任务同时失败，单异常语义无法无损承载",
+      "breakthrough": "引入树状 BaseExceptionGroup、split/subgroup 与 CHECK_EG_MATCH 字节码",
+      "new_pain": "传统 except 无法命中包裹后的异常组；中间件折叠易造 __context__ 环",
+      "tone": "teal"
+    },
+    {
+      "era": "3.14–3.15",
+      "title": "Token 上下文管理器与无锁加固",
+      "problem": "手动 reset 易漏、线程继承不统一、GC 重入 HAMT 存在悬垂风险",
+      "breakthrough": "3.14 增 Token with 协议、Watcher 与 thread_inherit_context；3.15 修 gh-148891",
+      "new_pain": "无 GIL 下移除 var_cached 单槽快路径；GIL/无 GIL 线程继承默认值不同",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "异步上下文防线（PEP 567 + 3.14）",
+      "detail": "HAMT 路径共享实现 64 B O(1) 拷贝；显式 copy_context().run 与 aclosing 守住跨边界安全",
+      "tone": "blue"
+    },
+    {
+      "title": "异常内存与并发传播防线（PEP 3134 + 654）",
+      "detail": "递归 clear_frames 斩断 tb_frame 滞留环；TaskGroup 边界统一使用 except* 按类拆分",
+      "tone": "amber"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "核心判断",
+      "text": "HAMT 解决了协程状态快照成本，ExceptionGroup 解决了并发失败无损聚合，两者共同构成现代 asyncio 语义底座。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：CPython 3.15.3 源码与 PEP 567 / 568 / 654 / 678 / 758 / 3110 / 3134。"
+}

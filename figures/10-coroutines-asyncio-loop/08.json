@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "异步 Python 服务按阻塞类型与并发规模选择卸载路径",
+  "subtitle": "先消除主循环同步调用，再区分放锁 I/O 与纯 Python CPU，避开线程池转移饱和与任务孤儿",
+  "badge": "选型树",
+  "width": 1160,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "热路径是否已全部使用原生非阻塞异步驱动且单步耗时 < 5 ms？"},
+    {"id": "q2", "kind": "question", "label": "高并发网络框架 I/O 调度占比高，且部署在 Linux / macOS？"},
+    {"id": "o_std", "kind": "recommend", "label": "标准 SelectorEventLoop + TaskGroup", "detail": "零第三方依赖、完整支持 debug 模式与 3.14/3.15 ps/pstree 自省", "tone": "blue"},
+    {"id": "o_uv", "kind": "recommend", "label": "uvloop.run() + TaskGroup", "detail": "Cython + libuv 压降循环开销 2–4x，高 QPS 网关与 RPC 首选", "tone": "green"},
+    {"id": "q3", "kind": "question", "label": "同步阻塞调用是否会释放 GIL（阻塞网络/磁盘 I/O 或放锁 C 库）？"},
+    {"id": "o_thr", "kind": "recommend", "label": "独立有界 ThreadPoolExecutor + run_in_executor", "detail": "按业务隔离线程池并监控排队时长，避免默认 8 线程池静默打满", "tone": "teal"},
+    {"id": "o_proc", "kind": "recommend", "label": "ProcessPoolExecutor / 子解释器 / 独立 Worker", "detail": "绕开单 GIL 护航，把分词、正则、重序列化彻底移出事件循环进程", "tone": "amber"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：裸调 asyncio.create_task() 不保强引用", "detail": "事件循环仅用弱/侵入链表追踪，未存集合或 TaskGroup 的后台任务会被 GC 随机回收", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "q2", "label": "是（纯非阻塞）", "tone": "green"},
+    {"from": "q1", "to": "q3", "label": "否（存在同步块）", "tone": "amber"},
+    {"from": "q2", "to": "o_uv", "label": "是（追求极限吞吐）", "tone": "green"},
+    {"from": "q2", "to": "o_std", "label": "否（跨平台/轻负载）", "tone": "blue"},
+    {"from": "q3", "to": "o_thr", "label": "是（释放 GIL）", "tone": "teal"},
+    {"from": "q3", "to": "o_proc", "label": "否（纯 Python CPU）", "tone": "amber"},
+    {"from": "o_std", "to": "warn", "label": "生命周期红线", "tone": "red"}
+  ],
+  "note": "依据 CPython 3.15.3 asyncio 源码、vllm#34789 与 cpython#91887 工程边界。"
+}

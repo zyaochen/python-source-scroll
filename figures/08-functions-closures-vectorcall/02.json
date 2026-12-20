@@ -1,0 +1,62 @@
+{
+  "type": "log_tape",
+  "title": "函数对象拆分为不可变代码体与可变运行时壳层",
+  "subtitle": "LP64 标准构建下 PyFunctionObject（168 B）、PyCodeObject 与 PyCellObject（40 B）的分工剖面",
+  "badge": "内存剖面",
+  "width": 1240,
+  "panels": [
+    {
+      "label": "(a) def 执行期创建的壳层与闭包单元：PyFunctionObject = 168 B（含 16 B GC 头），PyCellObject = 40 B",
+      "replicas": [
+        {
+          "label": "PyFunction",
+          "role": "168 B 运行壳",
+          "icon": "bolt",
+          "tone": "blue",
+          "commit_idx": 6,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "GC+ObjHead 32B", "state": "committed"},
+            {"idx": 2, "term": 32, "cmd": "globals/builtins", "state": "committed"},
+            {"idx": 3, "term": 48, "cmd": "name/qual/code", "state": "committed"},
+            {"idx": 4, "term": 72, "cmd": "defaults/kw/clos", "state": "committed"},
+            {"idx": 5, "term": 96, "cmd": "doc/dict/ann/tp", "state": "committed"},
+            {"idx": 6, "term": 152, "cmd": "vcall + version", "state": "committed"}
+          ]
+        },
+        {
+          "label": "PyCell",
+          "role": "40 B 间址盒",
+          "icon": "server",
+          "tone": "green",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "GC+ObjHead 32B", "state": "committed"},
+            {"idx": 2, "term": 32, "cmd": "ob_ref * (8 B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "单 Cell 闭包 = PyFunction(168 B) + 1-tuple(56 B) + PyCell(40 B) = 264 B；100 万个闭包光外壳占 251.77 MiB"
+    },
+    {
+      "label": "(b) 编译期唯一的不可变代码体：PyCodeObject 持有字节码、局部槽位表与单调递增 co_version",
+      "replicas": [
+        {
+          "label": "PyCodeObject",
+          "role": "编译期共享模板",
+          "icon": "crown",
+          "tone": "amber",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "consts / names", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "argcount / frame", "state": "committed"},
+            {"idx": 3, "term": 2, "cmd": "localsplus 槽表", "state": "committed"},
+            {"idx": 4, "term": 3, "cmd": "co_version u32", "state": "committed"},
+            {"idx": 5, "term": 4, "cmd": "co_code_adaptive", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "多次执行同一 def 复用同一个 PyCodeObject，但每次新造 PyFunctionObject 并独立绑定 defaults 与 closure"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Include/cpython/funcobject.h、code.h 与 cellobject.h；算例见 calc/08.py。"
+}

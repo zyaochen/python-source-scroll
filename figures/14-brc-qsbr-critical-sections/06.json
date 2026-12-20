@@ -1,0 +1,80 @@
+{
+  "type": "state_machine",
+  "title": "临界区借按需挂起栈与地址排序消除嵌套双锁死锁",
+  "subtitle": "Python/critical_section.c & Python/pystate.c：PyThreadState.critical_section 用低 2 位标记 INACTIVE(0x1) 与 TWO_MUTEXES(0x2)",
+  "badge": "状态机",
+  "width": 1160,
+  "row_height": 165,
+  "states": [
+    {
+      "id": "empty",
+      "label": "栈空 (tag=0)",
+      "sub": "无活跃临界区",
+      "row": 0,
+      "col": 0,
+      "tone": "slate"
+    },
+    {
+      "id": "active1",
+      "label": "单锁活跃 (bit0=0)",
+      "sub": "16 B PyCriticalSection | 持 m1",
+      "row": 0,
+      "col": 1,
+      "tone": "blue",
+      "icon": "bolt"
+    },
+    {
+      "id": "active2",
+      "label": "双锁活跃 (bit1=1)",
+      "sub": "24 B PyCriticalSection2 | addr(m1)<addr(m2)",
+      "row": 0,
+      "col": 2,
+      "tone": "teal",
+      "icon": "bolt"
+    },
+    {
+      "id": "stw_skip",
+      "label": "免锁直通 (mutex=NULL)",
+      "sub": "顶层同锁递归 或 STW world_stopped",
+      "row": 1,
+      "col": 0,
+      "tone": "green",
+      "icon": "crown"
+    },
+    {
+      "id": "suspended",
+      "label": "全栈挂起 (INACTIVE 0x1)",
+      "sub": "Detach 触发 SuspendAll 释放全部外层锁",
+      "row": 1,
+      "col": 1,
+      "tone": "amber",
+      "icon": "zzz"
+    },
+    {
+      "id": "resuming",
+      "label": "仅恢复栈顶 (Resume)",
+      "sub": "Attach 或内层 Pop 时重取顶层锁",
+      "row": 1,
+      "col": 2,
+      "tone": "purple"
+    }
+  ],
+  "transitions": [
+    {"from": "empty", "to": "active1", "label": "PyMutex_LockFast(m) 成功", "tone": "blue"},
+    {"from": "empty", "to": "active2", "label": "Begin2 排序后双 LockFast", "tone": "teal", "curve": -38},
+    {"from": "active1", "to": "stw_skip", "label": "同锁重入 / STW (gh-144513)", "tone": "green"},
+    {"from": "active1", "to": "suspended", "label": "内层阻塞 / I/O / Py_DECREF 调 Detach", "tone": "amber"},
+    {"from": "active2", "to": "suspended", "label": "任一锁争用或阻塞调 Detach", "tone": "amber"},
+    {"from": "suspended", "to": "resuming", "label": "Attach 或内层 End 弹栈见 0x1", "tone": "purple"},
+    {"from": "resuming", "to": "active1", "label": "重获顶层单锁并清 bit0", "tone": "blue"},
+    {"from": "resuming", "to": "active2", "label": "按序重获 m1,m2 并清 bit0", "tone": "teal"},
+    {"from": "active1", "to": "empty", "label": "End 放锁且 prev==0", "tone": "slate", "curve": 34}
+  ],
+  "guards_title": "临界区防死锁与非强互斥边界（gh-120858 / gh-163204）",
+  "guards": [
+    "惰性挂起：无争用的嵌套临界区不立即放外层锁，仅在真正要阻塞 detach 时才调用 _PyCriticalSection_SuspendAll。",
+    "仅栈顶临界区保证持有锁：同时锁两对象必须用 Py_BEGIN_CRITICAL_SECTION2，不可靠嵌套两层单锁。",
+    "临界区内调 Py_DECREF 或任意 Python 回调可能触发挂起，对象状态须在可能阻塞前保持结构一致。"
+  ],
+  "note": "源码锚点：CPython 3.15.3 Python/critical_section.c、Include/internal/pycore_critical_section.h、Python/pystate.c。"
+}

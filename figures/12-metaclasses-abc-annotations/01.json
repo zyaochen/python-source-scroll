@@ -1,0 +1,62 @@
+{
+  "type": "evolution_chain",
+  "title": "类构造与注解协议从隐式元类走向按需延迟求值",
+  "subtitle": "从 PEP 3115/3119 到 PEP 487/560 与 PEP 649/749，CPython 逐代拆解类定制冲突与注解启动税",
+  "badge": "演进链",
+  "width": 1180,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "3.0 (2008)",
+      "title": "PEP 3115 & 3119",
+      "problem": "自定义命名空间与虚拟接口缺乏语言级协议支持",
+      "breakthrough": "引入 metaclass=__prepare__ 钩子与 ABCMeta / register()",
+      "new_pain": "多继承元类冲突频发，ABCMeta 负缓存与全局计数埋下隐患",
+      "tone": "slate"
+    },
+    {
+      "era": "3.6–3.7",
+      "title": "PEP 487 & 560",
+      "problem": "框架仅需注册子类或感知属性名，却被迫写重型元类",
+      "breakthrough": "新增 __init_subclass__、__set_name__ 与 __mro_entries__",
+      "new_pain": "typing 摆脱 GenericMeta，但复杂类型注解仍拖慢导入",
+      "tone": "teal"
+    },
+    {
+      "era": "3.7 (opt-in)",
+      "title": "PEP 563 字符串化",
+      "problem": "急切求值无法无引号前向引用，且拉高服务启动耗时",
+      "breakthrough": "from __future__ import annotations 编译期全转字符串",
+      "new_pain": "丢弃词法闭包导致 eval() 失灵，2021 年 3.10 紧急回滚",
+      "tone": "amber"
+    },
+    {
+      "era": "3.14–3.15",
+      "title": "PEP 649 & 749",
+      "problem": "需同时满足零导入求值开销与运行时安全反射求值",
+      "breakthrough": "编译独立 __annotate__ 函数 + annotationlib 四种 Format",
+      "new_pain": "类命名空间隐藏键改变元类直读习惯，需迁至官方 API",
+      "tone": "blue"
+    }
+  ],
+  "branches": [
+    {
+      "title": "免元类扩展路径（PEP 487 + 560）",
+      "detail": "90% 场景改用 __init_subclass__ 与 __set_name__，彻底回避多继承元类冲突",
+      "tone": "green"
+    },
+    {
+      "title": "延迟注解路径（PEP 649 + 749）",
+      "detail": "保留真实词法闭包与字节码，按需以 VALUE / FORWARDREF / STRING 求值",
+      "tone": "blue"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "核心判断",
+      "text": "元类退居最小必要边界，ABC 慎用虚拟子类，注解自 3.14 起默认进入编译期延迟求值时代。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：CPython 3.15.3 源码与 PEP 3115 / 3119 / 487 / 560 / 563 / 649 / 749。"
+}

@@ -1,0 +1,62 @@
+{
+  "type": "evolution_chain",
+  "title": "CPython 函数调用从元组装箱走向帧内联的四代演进",
+  "subtitle": "每代优化都在消减调用期的临时对象分配与 C 栈递归，同时也收紧了动态改写函数的代价边界",
+  "badge": "演进链",
+  "width": 1180,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "1.x–3.5",
+      "title": "tp_call 装箱调用",
+      "problem": "统一可调用接口要求所有参数打包为 Python 容器",
+      "breakthrough": "ternaryfunc(self, args, kw) 屏蔽 Python 与 C 扩展差异",
+      "new_pain": "每次带关键字调用需分配 248 B 元组与字典，方法调用再添 64 B",
+      "tone": "slate"
+    },
+    {
+      "era": "3.6–3.9",
+      "title": "Vectorcall 与零分配方法",
+      "problem": "热路径反复构造临时 tuple/dict 与绑定方法拖垮吞吐",
+      "breakthrough": "PEP 590 传连续指针数组与 kwnames，LOAD_METHOD 拆开方法与 self",
+      "new_pain": "Python 调用 Python 仍需压 C 栈递归进入 _PyEval_EvalFrame",
+      "tone": "amber"
+    },
+    {
+      "era": "3.11",
+      "title": "连续帧内联与特化",
+      "problem": "C 栈帧开销重且限制递归深度，通用分发反复校验参数",
+      "breakthrough": "CALL_PY_EXACT_ARGS 直推 _PyInterpreterFrame，免 C 递归与装箱",
+      "new_pain": "热改 __defaults__ 或 __code__ 会清零版本号，触发 STW 与退化",
+      "tone": "teal"
+    },
+    {
+      "era": "3.12–3.15",
+      "title": "零分配 super 与延迟注解",
+      "problem": "零参数 super() 每次分配 120 B 代理与方法对象，注解求值重",
+      "breakthrough": "LOAD_SUPER_ATTR_METHOD 跳过代理对象，func_version 支撑 Tier 2",
+      "new_pain": "自定义元类漏传 __classcell__ 或工具改写字节码易触语义陷阱",
+      "tone": "blue"
+    }
+  ],
+  "branches": [
+    {
+      "title": "Python 到 Python 热路径",
+      "detail": "LOAD_ATTR_METHOD + CALL_PY_EXACT_ARGS 实现 0 B 临时分配与无 C 递归帧内联",
+      "tone": "blue"
+    },
+    {
+      "title": "C 扩展与异构可调用路径",
+      "detail": "METH_FASTCALL / METH_O 走 PEP 590 Vectorcall，旧 METH_VARARGS 退回 tp_call 装箱",
+      "tone": "green"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "核心判断",
+      "text": "CPython 3.15 把函数调用开销压缩到连续栈拷贝，但任何动态改写默认参数、逃逸绑定方法或漏传 __classcell__ 都会打破快路径。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：CPython 3.15.3 Objects/call.c、Python/bytecodes.c 与 PEP 590 / 659。"
+}

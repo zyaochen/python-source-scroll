@@ -1,0 +1,29 @@
+{
+  "type": "spacetime",
+  "title": "PEP 590 与 3.11 帧内联免去调用期临时容器分配",
+  "subtitle": "对比 tp_call 装箱、Vectorcall 连续栈传参，以及 CALL_PY_EXACT_ARGS 直接压入解释器连续帧的三条路径",
+  "badge": "调用时序",
+  "width": 1160,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "caller", "label": "Caller Frame", "role": "字节码求值栈", "tone": "blue", "icon": "bolt"},
+    {"id": "disp", "label": "Call Protocol", "role": "tp_call / Vectorcall", "tone": "amber", "icon": "clock"},
+    {"id": "callee", "label": "Callee Frame", "role": "C 函数或新 Python 帧", "tone": "green", "icon": "server"}
+  ],
+  "events": [
+    {"node": "disp", "t": 1.4, "t2": 3.4, "kind": "gc_pause", "label": "旧 tp_call：造 64 B 元组 + 184 B 字典", "pos": "above", "tone": "red"},
+    {"node": "disp", "t": 4.4, "t2": 6.0, "kind": "gc_pause", "label": "Vectorcall：args[] + kwnames 零装箱", "pos": "above", "tone": "amber"},
+    {"node": "callee", "t": 7.0, "t2": 9.0, "kind": "gc_pause", "label": "3.11+ _PUSH_FRAME 连续栈帧（无 C 递归）", "pos": "above", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "caller", "to": "disp", "t1": 1.0, "t2": 1.5, "label": "_PyObject_MakeTpCall (248 B/call)", "mono": true, "tone": "red"},
+    {"from": "disp", "to": "callee", "t1": 3.4, "t2": 3.9, "label": "PyArg_ParseTupleAndKeywords 解包", "mono": true, "tone": "red"},
+    {"from": "caller", "to": "disp", "t1": 4.1, "t2": 4.5, "label": "PyObject_Vectorcall (0 B)", "mono": true, "tone": "amber"},
+    {"from": "disp", "to": "callee", "t1": 6.0, "t2": 6.4, "label": "METH_FASTCALL 直读 args[i]", "mono": true, "tone": "amber"},
+    {"from": "caller", "to": "callee", "t1": 6.8, "t2": 7.3, "label": "CALL_PY_EXACT_ARGS 直拷 localsplus", "mono": true, "tone": "green"}
+  ],
+  "callouts": [
+    {"node": "callee", "t": 8.0, "text": "1,000 万次 2 位置 + 2 关键字调用：tp_call 产生 2,365.11 MiB 堆抖动，Vectorcall 与帧内联降至 0 MiB。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "源码锚点：CPython 3.15.3 Objects/call.c 与 Python/bytecodes.c:4615-4670；算例见 calc/08.py。"
+}

@@ -1,0 +1,29 @@
+{
+  "type": "decision_tree",
+  "title": "按复用、滞后与吞吐选定列表、生成器或 itertools",
+  "subtitle": "面向 CPython 3.15 的工程选型树：避开高滞后 tee、裸 next() 与并发无锁迭代三类反模式",
+  "badge": "选型树",
+  "width": 1220,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "数据需随机索引或多次遍历？", "detail": "如排序、二分、多轮聚合", "tone": "blue"},
+    {"id": "r_list", "kind": "recommend", "label": "直接用 list / tuple + 3.15 虚拟迭代", "detail": "for 遍历零堆分配（_tp_iteritem）；别用 tee 伪装多次遍历", "tone": "green"},
+    {"id": "q2", "kind": "question", "label": "是否需在单次流中拆分多路消费？", "detail": "评估快慢分支最大滞后 L 与单对象大小", "tone": "blue"},
+    {"id": "q3", "kind": "question", "label": "单路流转换能否纯用 C 积木表达？", "detail": "拼接/切片/分批/过滤/映射", "tone": "blue"},
+    {"id": "r_tee_ok", "kind": "recommend", "label": "窄窗口 tee 或显式有界队列", "detail": "滞后可控且无大张量/句柄时用 tee；跨线程改用 3.15 concurrent_tee", "tone": "teal"},
+    {"id": "a_tee_bad", "kind": "antipattern", "label": "反模式：大滞后或 GPU 张量流用 tee", "detail": "57 槽链节延迟释放（#138765）与高滞后 OOM，应改 list 或独立重读", "tone": "red"},
+    {"id": "r_itertools", "kind": "recommend", "label": "itertools C 管线（48–88 B）", "detail": "chain/islice/batched/groupby，零逐条字节码往返；简单扁平化可用 PEP 798", "tone": "green"},
+    {"id": "r_gen", "kind": "recommend", "label": "生成器函数 + yield from + closing()", "detail": "单块内嵌帧（184–264 B）；嵌套委派用 yield from；并发用 serialize_iterator", "tone": "blue"},
+    {"id": "a_bare_next", "kind": "antipattern", "label": "反模式：生成器内裸 next() 或吞 GeneratorExit", "detail": "触发 PEP 479 RuntimeError 或忽略关闭导致句柄泄漏，需用 next(it, sentinel)", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "r_list", "label": "是（可容忍全量内存）", "tone": "green"},
+    {"from": "q1", "to": "q2", "label": "否（大流 / 无限流）", "tone": "blue"},
+    {"from": "q2", "to": "r_tee_ok", "label": "是，且滞后小 / 小对象", "tone": "teal"},
+    {"from": "q2", "to": "a_tee_bad", "label": "是，但高滞后 / 大张量", "tone": "red"},
+    {"from": "q2", "to": "q3", "label": "否（单路流式管线）", "tone": "blue"},
+    {"from": "q3", "to": "r_itertools", "label": "是（标准拼接/切片/分批）", "tone": "green"},
+    {"from": "q3", "to": "r_gen", "label": "否（有状态业务/资源清理）", "tone": "blue"},
+    {"from": "r_gen", "to": "a_bare_next", "label": "若未防护退出与异常", "tone": "red"}
+  ],
+  "note": "依据：CPython 3.15.3 Objects/genobject.c、Modules/itertoolsmodule.c、PEP 479 / 798 与 gh-124397。"
+}

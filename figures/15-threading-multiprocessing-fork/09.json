@@ -1,0 +1,30 @@
+{
+  "type": "state_machine",
+  "title": "独立进程退出触发 resource_tracker 误删共享内存段",
+  "subtitle": "CPython gh-82300（bpo-38119）：非同源进程默认 track=True 各自启追踪器，首个退出者提前 shm_unlink",
+  "badge": "故障状态机",
+  "width": 1200,
+  "row_height": 175,
+  "states": [
+    {"id": "created", "label": "P1 创建 /psm_xxx", "sub": "create=True + 写入 Tracker A", "row": 0, "col": 0, "tone": "blue", "icon": "crown"},
+    {"id": "attached_bad", "label": "P2 独立附着 (track=True)", "sub": "启动私有 Tracker B 并 REGISTER", "row": 0, "col": 1, "tone": "amber", "icon": "server"},
+    {"id": "unlinked", "label": "Tracker B 误删段", "sub": "P2 退出管道 EOF → shm_unlink", "row": 0, "col": 2, "tone": "red", "icon": "crash"},
+    {"id": "broken", "label": "P3 附着失败", "sub": "FileNotFoundError (Errno 2)", "row": 1, "col": 2, "tone": "red", "icon": "crash"},
+    {"id": "safe", "label": "P2 附着 (track=False)", "sub": "3.13+ 跳过注册，仅由 P1 负责 unlink", "row": 1, "col": 0, "tone": "green", "icon": "bolt"}
+  ],
+  "transitions": [
+    {"from": "created", "to": "attached_bad", "label": "默认 track=True", "tone": "amber"},
+    {"from": "attached_bad", "to": "unlinked", "label": "P2 调 close() 后退出", "tone": "red"},
+    {"from": "unlinked", "to": "broken", "label": "P3 按名打开", "tone": "red"},
+    {"from": "created", "to": "safe", "label": "3.13+ track=False", "tone": "green", "curve": -22},
+    {"from": "safe", "to": "created", "label": "P2 安全退出，段存活", "tone": "green", "style": "dashed", "curve": 28}
+  ],
+  "guards_title": "共享内存跨进程生命周期守卫（CPython 3.15.3 shared_memory.py & resource_tracker.py）",
+  "guards": [
+    "同源 multiprocessing 子进程共享同一 tracker_fd，直到全部进程退出管道 EOF 才统一清理",
+    "独立进程（subprocess、Ray Worker、不同脚本）会各自拉起私有 resource_tracker，默认 track=True 会彼此误杀",
+    "Python 3.13+（PR #110778）在消费方显式设 track=False，由唯一创建方或协调进程单次调用 unlink()",
+    "Python 3.15（gh-146313）通过 _fork_intent.preserve_fd 与 1.0 s waitpid 退避修复 raw os.fork() 退出死锁"
+  ],
+  "note": "源码锚点：CPython 3.15.3 Lib/multiprocessing/shared_memory.py、resource_tracker.py 与 python/cpython#82300。"
+}

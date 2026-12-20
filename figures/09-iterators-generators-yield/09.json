@@ -1,0 +1,62 @@
+{
+  "type": "matrix_diff",
+  "title": "百万日志 ETL 四种方案在峰值内存与吞吐上差两万倍",
+  "subtitle": "1,000,000 条 512 B 日志四阶段管线（解析→50%过滤→576 B 丰富→64 条分批）定量对照（calc/09.py）",
+  "badge": "算例对照",
+  "width": 1200,
+  "name_col_title": "管线方案",
+  "name_col_width": 230,
+  "col_weights": [1.15, 1.0, 1.15, 1.35],
+  "columns": ["峰值工作集", "相对方案 B 倍数", "核心数据结构", "工程风险与适用边界"],
+  "rows": [
+    {
+      "name": "方案 A：四段物化 list",
+      "subtitle": "单函数逐阶段建列表",
+      "badge": "高内存",
+      "tone": "red",
+      "cells": [
+        "778.20 MiB（显式 del 仍需 526.43 MiB）",
+        "20,932x",
+        "100 万指针 + 50 万丰富字典共存",
+        "极易击穿 512 MiB–1 GiB 容器 memory.max 触发 OOMKilled"
+      ]
+    },
+    {
+      "name": "方案 B：四段 Python 生成器",
+      "subtitle": "def yield + 生成器表达式",
+      "badge": "推荐",
+      "tone": "blue",
+      "cells": [
+        "38.07 KiB（4 个 264 B 帧 + 1 批 64 条）",
+        "1.0x（基线）",
+        "4 个 PyGenObject 内嵌帧 + 1 个批元组",
+        "O(batch_size) 恒定内存；需配 contextlib.closing 确保异常早退关句柄"
+      ]
+    },
+    {
+      "name": "方案 C：itertools C 管线",
+      "subtitle": "map/filter/batched 组合",
+      "badge": "最低开销",
+      "tone": "green",
+      "cells": [
+        "37.25 KiB（4 个 C 迭代器 216 B + 1 批）",
+        "0.98x",
+        "chain/batched 等 48–56 B 纯 C 结构体",
+        "兼顾 O(1) 内存与最低逐条分派开销；复杂多分支状态逻辑可读性较弱"
+      ]
+    },
+    {
+      "name": "方案 D：高滞后 tee 双路",
+      "subtitle": "快分支扫完、慢分支滞后",
+      "badge": "陷阱",
+      "tone": "amber",
+      "cells": [
+        "滞后 20 万：99.37 MiB；滞后 100 万：496.85 MiB",
+        "2,673x–13,364x",
+        "3,509–17,544 个 512 B teedataobject",
+        "100 万滞后时链节元数据占 8.57 MiB，反超单 list 指针数组（7.63 MiB）"
+      ]
+    }
+  ],
+  "note": "全部数字为第 5.4 节【示意】算例，由 calc/09.py calc_etl_pipeline_case() 精确复算。"
+}

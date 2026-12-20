@@ -1,0 +1,71 @@
+{
+  "type": "log_tape",
+  "title": "Queue 造成四倍内存放大而 SharedMemory 零拷贝直享",
+  "subtitle": "传递 64 MiB 数据块：Queue 经四次拷贝推高瞬时峰值至 256 MiB，SharedMemory 保持单份 64 MiB",
+  "badge": "内存剖面",
+  "width": 1240,
+  "panels": [
+    {
+      "label": "(a) multiprocessing.Queue（64 MiB 载荷）：瞬时峰值 256.0 MiB（4.0x 放大），经 1,024 次 64 KiB 管道读写",
+      "replicas": [
+        {
+          "label": "发送进程",
+          "role": "128 MiB 峰值",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "源对象 (64 MiB)", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "dumps 缓冲 (64 MiB)", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "管道 + 接收进程",
+          "role": "128 MiB 峰值",
+          "icon": "bolt",
+          "tone": "red",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "64 KiB 切片 ×1024", "state": "normal"},
+            {"idx": 2, "term": 1, "cmd": "_recv 缓冲 (64 MiB)", "state": "conflict"},
+            {"idx": 3, "term": 2, "cmd": "loads 对象 (64 MiB)", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "单次 64 MiB 传输约 52.08 ms（按 1.2 GiB/s 端到端估算）；QueueFeederThread 在后台串行序列化并持 _wlock"
+    },
+    {
+      "label": "(b) SharedMemory 与 ShareableList 布局：单份 64.0 MiB 零拷贝映射，Queue 仅传 32 B 名称（0.05 ms）",
+      "replicas": [
+        {
+          "label": "Raw SharedMemory",
+          "role": "64.0 MiB (1.0x)",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "shm_open('/psm_*')", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "mmap 零拷贝", "state": "committed"},
+            {"idx": 3, "term": 2, "cmd": "传名 32 B", "state": "committed"}
+          ]
+        },
+        {
+          "label": "ShareableList",
+          "role": "25.0 B/float64",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "N (8 B)", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "offsets 8(N+1)B", "state": "committed"},
+            {"idx": 3, "term": 16, "cmd": "data 区", "state": "committed"},
+            {"idx": 4, "term": 24, "cmd": "fmt 8N B", "state": "normal"},
+            {"idx": 5, "term": 32, "cmd": "code N B", "state": "normal"}
+          ]
+        }
+      ],
+      "callout": "10 万个 float64：纯 SharedMemory 占 781.25 KiB，ShareableList 因元信息占 2,441.42 KiB（3.13x），大数值数组宜用 raw SharedMemory"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Lib/multiprocessing/queues.py、connection.py（BUFSIZE=64 KiB）与 shared_memory.py；算例见 calc/15.py。"
+}

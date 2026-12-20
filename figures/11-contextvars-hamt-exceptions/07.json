@@ -1,0 +1,33 @@
+{
+  "type": "state_machine",
+  "title": "except* 靠递归分裂与叶子投影重组多路异常组",
+  "subtitle": "CPython 3.15.3 Python/codegen.c、Python/ceval.c 与 Objects/exceptions.c 的 try/except* 执行状态机",
+  "badge": "状态机",
+  "width": 1160,
+  "row_height": 145,
+  "states": [
+    {"id": "enter", "label": "PUSH_EXC_INFO", "sub": "栈: [orig, res=[], rest=orig]", "row": 0, "col": 0, "tone": "slate", "icon": "bolt"},
+    {"id": "check", "label": "CHECK_EG_MATCH", "sub": "校验非 EG + 调 split(E_i)", "row": 0, "col": 1, "tone": "blue", "icon": "server"},
+    {"id": "wrap", "label": "裸异常包装 / 全命中", "sub": "单异常包为 1 元 EG，rest=None", "row": 0, "col": 2, "tone": "teal", "icon": "bolt"},
+    {"id": "body", "label": "执行 except* 分支", "sub": "绑定 V_i；结束 synthetic del V_i", "row": 1, "col": 0, "tone": "green", "icon": "server"},
+    {"id": "append", "label": "收集新抛/重抛", "sub": "LIST_APPEND 入 res 列表", "row": 1, "col": 1, "tone": "amber", "icon": "clock"},
+    {"id": "prep", "label": "PREP_RERAISE_STAR", "sub": "元数据比对 + 叶子 ID 投影重组", "row": 1, "col": 2, "tone": "red", "icon": "crown"}
+  ],
+  "transitions": [
+    {"from": "enter", "to": "check", "label": "逐条子句 E_i", "tone": "blue"},
+    {"from": "check", "to": "wrap", "label": "整组或裸异常命中", "tone": "teal"},
+    {"from": "check", "to": "body", "label": "split() 返 (match, rest)", "tone": "green", "curve": -18},
+    {"from": "wrap", "to": "body", "label": "match 非 None", "tone": "green", "curve": 18},
+    {"from": "body", "to": "check", "label": "正常完成且 rest 非空", "tone": "slate", "dashed": true, "curve": 16},
+    {"from": "body", "to": "append", "label": "分支内 raise", "tone": "amber"},
+    {"from": "append", "to": "prep", "label": "末尾追加剩余 rest", "tone": "red"},
+    {"from": "check", "to": "prep", "label": "无更多子句", "tone": "red", "dashed": true, "curve": 24}
+  ],
+  "guards_title": "PEP 654 语义守卫（Objects/exceptions.c & Python/ceval.c）",
+  "guards": [
+    "1. _PyEval_CheckExceptStarTypeValid 禁止 except* 捕获 BaseExceptionGroup / ExceptionGroup（防匹配歧义，抛 TypeError）。",
+    "2. 每个叶子异常至多命中一条 except* 子句；异常组按原始树结构保形分裂并经 derive() 拷贝 __traceback__/__context__/__cause__/__notes__。",
+    "3. _PyExc_PrepReraiseStar 用 is_same_exception_metadata 区分原组重抛（按叶子指针 ID 投影保形）与分支新抛（作为平级兄弟并入新组）。"
+  ],
+  "note": "源码锚点：CPython 3.15.3 Python/codegen.c L2625–2810、Python/ceval.c L2301 与 Objects/exceptions.c L1322–1702。"
+}

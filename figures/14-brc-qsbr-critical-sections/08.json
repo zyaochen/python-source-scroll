@@ -1,0 +1,92 @@
+{
+  "type": "matrix_diff",
+  "title": "无 GIL 六类同步与回收原语的体积、屏障与语义对照",
+  "subtitle": "CPython 3.15.3 内部原语按空间开销、是否阻塞 detach、公平策略与典型适用场景分流",
+  "badge": "横向对照",
+  "width": 1220,
+  "name_col_title": "原语 / 机制",
+  "name_col_width": 195,
+  "columns": ["单实例体积", "快路径指令", "阻塞时 Detach", "防死锁/防饥饿", "核心代价与红线"],
+  "col_weights": [0.9, 1.15, 0.9, 1.25, 1.6],
+  "rows": [
+    {
+      "name": "BRC 双段计数",
+      "subtitle": "Python/brc.c",
+      "badge": "计数",
+      "tone": "blue",
+      "cells": [
+        "20 B (tid+local+shared)",
+        "归属核非原子 load/add/store",
+        "跨核队列异步合并",
+        "detached 线程代合并",
+        "跨核高频写同一热点对象退化为原子乒乓"
+      ]
+    },
+    {
+      "name": "QSBR 宽限期",
+      "subtitle": "Python/qsbr.c",
+      "badge": "回收",
+      "tone": "teal",
+      "cells": [
+        "64 B/线程 + 4 KiB/块",
+        "读端零锁，安全点 1 次 release 写",
+        "Detach 写 seq=0 免拖累",
+        "127 项 / 1 MiB 双阈值推进",
+        "千线程 poll 扫 O(T)；未 detach C 循环卡死回收"
+      ]
+    },
+    {
+      "name": "PyCriticalSection",
+      "subtitle": "critical_section.c",
+      "badge": "容器锁",
+      "tone": "amber",
+      "cells": [
+        "对象内 1 B + 栈 16/24 B",
+        "1 B CAS + 写入栈顶指针",
+        "是，并 SuspendAll 外层",
+        "惰性挂起 + 双锁地址排序",
+        "非强互斥；内层阻塞/Py_DECREF 会暂停外层"
+      ]
+    },
+    {
+      "name": "PyMutex",
+      "subtitle": "Python/lock.c",
+      "badge": "强互斥",
+      "tone": "green",
+      "cells": [
+        "1 B (uint8_t _bits)",
+        "1 B 内联 CAS",
+        "是（默认 _PY_LOCK_DETACH）",
+        "40 次 yield + 1 ms 公平交接",
+        "不可复制/移动；不可重入；持锁回调 Python 易死锁"
+      ]
+    },
+    {
+      "name": "_PyRWMutex",
+      "subtitle": "Python/lock.c",
+      "badge": "读写锁",
+      "tone": "purple",
+      "cells": [
+        "8 B (uintptr_t bits)",
+        "读者 CAS bits+=4",
+        "是（泊入 ParkingLot）",
+        "写优先：有等待写者拦新读者",
+        "多核纯读仍写同一缓存行；不可重入、无公平保证"
+      ]
+    },
+    {
+      "name": "_PySeqLock",
+      "subtitle": "Python/lock.c",
+      "badge": "顺序锁",
+      "tone": "slate",
+      "cells": [
+        "4 B (uint32_t sequence)",
+        "读者 0 写操作，仅前后验偶数",
+        "否（纯 yield 自旋）",
+        "奇数写锁 + gh-121368 acquire 屏",
+        "只适合极短无副作用缓存读；写多时读者饥饿重试"
+      ]
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Include/refcount.h、pycore_qsbr.h、critical_section.h、pycore_lock.h、lock.c。"
+}

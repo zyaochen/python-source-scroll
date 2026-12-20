@@ -1,0 +1,62 @@
+{
+  "type": "evolution_chain",
+  "title": "Python 多进程告别默认 fork 走向安全并行与共享内存",
+  "subtitle": "从隐式克隆父进程内存到单线程母进程 forkserver 与可控追踪的 SharedMemory",
+  "badge": "演进链",
+  "width": 1160,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "2.6–3.7",
+      "title": "POSIX 全平台默认 fork",
+      "problem": "绕过 GIL 做多核计算，同时追求毫秒级启动与写时复制共享",
+      "breakthrough": "直接调用 os.fork() 克隆父进程地址空间，免去重新导入与序列化",
+      "new_pain": "多线程进程中其他线程蒸发，遗留 C 锁与 macOS ObjC 状态致死锁/崩溃",
+      "tone": "slate"
+    },
+    {
+      "era": "3.8–3.12",
+      "title": "macOS 切 spawn 与多线程告警",
+      "problem": "macOS 10.13+ 框架在 fork 后直接 SIGABRT；Linux 隐蔽死锁频发",
+      "breakthrough": "3.8 macOS 改默认 spawn，新增 SharedMemory；3.12 多线程 os.fork() 发告警",
+      "new_pain": "Linux 仍默认 fork；独立进程 attach 共享内存被 resource_tracker 误删",
+      "tone": "amber"
+    },
+    {
+      "era": "3.13–3.14",
+      "title": "POSIX 切换默认 forkserver",
+      "problem": "既要彻底告别多线程 fork 死锁，又要避开 spawn 反复冷启重导入开销",
+      "breakthrough": "3.13 加 SharedMemory(track=False)；3.14 Linux 改默认 forkserver + 32 B 认证",
+      "new_pain": "参数与目标函数必须可 pickle，不再隐式继承父进程运行时全局对象",
+      "tone": "blue"
+    },
+    {
+      "era": "3.15",
+      "title": "只读容器回退与退出防挂死",
+      "problem": "无写权限临时目录令 forkserver 建套接字失败；raw fork 易卡死 tracker 回收",
+      "breakthrough": "检测 _has_writeable_tempdir() 回退 spawn；_fork_intent + 1.0 s 退出超时",
+      "new_pain": "大载荷仍受限于 Queue 的 4x pickle 放大，需显式切入 SharedMemory 零拷贝",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "安全启动基线（forkserver / spawn）",
+      "detail": "从干净单线程母进程派生 Worker，预加载只读库兼顾安全与 CoW 内存节省",
+      "tone": "blue"
+    },
+    {
+      "title": "零拷贝数据面（SharedMemory + track）",
+      "detail": "经 shm_open + mmap + memoryview 直享大数组，Queue 仅传 32 B 元数据",
+      "tone": "green"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "核心判断",
+      "text": "Python 3.14 终结了全平台默认 fork 的历史：多进程安全底线是不再从多线程进程直接 fork。",
+      "tone": "amber"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Lib/multiprocessing/context.py、forkserver.py、shared_memory.py 与 resource_tracker.py。"
+}

@@ -1,0 +1,65 @@
+{
+  "type": "log_tape",
+  "title": "PyGenObject 内嵌帧把两次堆分配压成单块",
+  "subtitle": "LP64 下 Include/internal/pycore_interpframe_structs.h 与 Objects/genobject.c 的连续字节布局",
+  "badge": "内存剖面",
+  "width": 1240,
+  "panels": [
+    {
+      "label": "(a) 标准 GIL 构建（!Py_GIL_DISABLED）：PyGC_Head(16) + gen 前缀(72) + _PyInterpreterFrame(80) = 168 B + 8*slots",
+      "replicas": [
+        {
+          "label": "PyGen 前缀",
+          "role": "88 B（含GC头）",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": -16, "cmd": "PyGC_Head 16B", "state": "committed"},
+            {"idx": 2, "term": 0, "cmd": "Object_HEAD 16B", "state": "committed"},
+            {"idx": 3, "term": 16, "cmd": "weak/name/q 24B", "state": "committed"},
+            {"idx": 4, "term": 40, "cmd": "exc+origin 24B", "state": "committed"},
+            {"idx": 5, "term": 64, "cmd": "flags+state 8B", "state": "committed"}
+          ]
+        },
+        {
+          "label": "gi_iframe",
+          "role": "80 B + 8*N",
+          "icon": "bolt",
+          "tone": "teal",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 72, "cmd": "exec/prev/fn 24B", "state": "committed"},
+            {"idx": 2, "term": 96, "cmd": "glob/blt/loc 24B", "state": "committed"},
+            {"idx": 3, "term": 120, "cmd": "fobj/ip/sp 24B", "state": "committed"},
+            {"idx": 4, "term": 144, "cmd": "ret/own/pad 8B", "state": "committed"},
+            {"idx": 5, "term": 152, "cmd": "localsplus 8*N", "state": "normal"}
+          ]
+        }
+      ],
+      "callout": "极简 yield 生成器（2 槽）总占 184 B，生成器表达式（5 槽）仅 208 B；100 万元素列表仅指针数组就占 7.63 MiB（38,462 倍）"
+    },
+    {
+      "label": "(b) Free-Threaded 构建（Py_GIL_DISABLED）：32 B 对象头取代 PyGC_Head，tlbc_index 恰好填满 4 B 对齐缝隙",
+      "replicas": [
+        {
+          "label": "FT PyGen",
+          "role": "168 B + 8*N",
+          "icon": "bolt",
+          "tone": "green",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "FT HEAD 32B", "state": "committed"},
+            {"idx": 2, "term": 32, "cmd": "weak/name/q 24B", "state": "committed"},
+            {"idx": 3, "term": 56, "cmd": "exc+orig+st 32B", "state": "committed"},
+            {"idx": 4, "term": 88, "cmd": "iframe ptrs 72B", "state": "committed"},
+            {"idx": 5, "term": 160, "cmd": "tlbc+ret+own 8B", "state": "committed"},
+            {"idx": 6, "term": 168, "cmd": "localsplus 8*N", "state": "normal"}
+          ]
+        }
+      ],
+      "callout": "无 GIL 下 PyGenObject 实际占 168 + 8*N B 与标准构建完全一致；PyFrameObject 仅在访问 gi_frame 时按需懒物化"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 pycore_interpframe_structs.h 与 Objects/genobject.c:1011；算例见 calc/09.py。"
+}

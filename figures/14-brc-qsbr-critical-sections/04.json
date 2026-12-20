@@ -1,0 +1,32 @@
+{
+  "type": "spacetime",
+  "title": "QSBR 靠奇数写序号与静默态打卡护住无锁读释放",
+  "subtitle": "Python/qsbr.c & Objects/obmalloc.c：释放旧数组先挂 goal=wr_seq+2，待全体活跃线程读序号跨过 goal 才真 free",
+  "badge": "时序",
+  "width": 1180,
+  "lane_height": 90,
+  "nodes": [
+    {"id": "writer", "label": "写线程 W", "role": "list 扩容 / FreeDelayed", "tone": "blue", "icon": "bolt"},
+    {"id": "shared", "label": "_qsbr_shared", "role": "wr_seq(奇) & rd_seq", "tone": "amber", "icon": "server"},
+    {"id": "r1", "label": "活跃读线程 R1", "role": "无锁读旧数组", "tone": "green"},
+    {"id": "r2", "label": "阻塞线程 R2", "role": "DETACHED (seq=0)", "tone": "slate", "icon": "zzz"}
+  ],
+  "events": [
+    {"node": "shared", "t": 0.6, "label": "初态 wr=1 rd=1", "tone": "slate", "kind": "dot", "pos": "above"},
+    {"node": "r1", "t": 1.2, "t2": 4.6, "label": "无锁读旧 _PyListArray (seq=1)", "tone": "green", "kind": "gc_pause", "pos": "above"},
+    {"node": "r2", "t": 1.0, "t2": 9.2, "label": "seq=QSBR_OFFLINE(0) 跳过不拖累 rd_seq", "tone": "slate", "kind": "gc_pause", "pos": "below"},
+    {"node": "writer", "t": 1.6, "label": "发布新数组并挂旧块 goal=3", "tone": "blue", "kind": "dot", "pos": "above"},
+    {"node": "r1", "t": 6.0, "label": "eval_breaker 打卡 seq=3", "tone": "green", "kind": "commit", "pos": "above"},
+    {"node": "writer", "t": 9.1, "label": "goal(3)<=rd(3) 安全 PyMem_Free", "tone": "green", "kind": "commit", "pos": "above"}
+  ],
+  "messages": [
+    {"from": "writer", "to": "shared", "t1": 2.2, "t2": 3.0, "label": "超 127 项或 1 MiB -> wr_seq+=2 (3)", "tone": "blue"},
+    {"from": "writer", "to": "shared", "t1": 3.6, "t2": 4.4, "label": "poll(3): min(R1=1)=1 < 3 暂缓", "tone": "red", "dashed": true},
+    {"from": "shared", "to": "r1", "t1": 5.0, "t2": 5.8, "label": "acquire 读 wr=3 写入 r1->seq", "tone": "green"},
+    {"from": "writer", "to": "shared", "t1": 7.0, "t2": 8.0, "label": "seq_cst 扫全表 -> rd_seq=3", "tone": "amber"}
+  ],
+  "callouts": [
+    {"node": "r1", "t": 3.0, "text": "宽限期保护窗：R1 读旧数组期间绝不释放。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "源码锚点：CPython 3.15.3 Python/qsbr.c、Objects/obmalloc.c（QSBR_DEFERRED_LIMIT=127, QSBR_FREE_MEM_LIMIT=1 MiB）。"
+}

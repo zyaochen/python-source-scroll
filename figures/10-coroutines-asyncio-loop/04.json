@@ -1,0 +1,30 @@
+{
+  "type": "spacetime",
+  "title": "单轮 _run_once 按清理、轮询、搬运与快照批次推进",
+  "subtitle": "Lib/asyncio/base_events.py:1996-2081 用 ntodo 快照隔断新入队回调，防止 I/O 在回调风暴中饿死",
+  "badge": "循环时序",
+  "width": 1160,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "loop", "label": "BaseEventLoop", "role": "_run_once() 主循环", "tone": "blue", "icon": "crown"},
+    {"id": "sel", "label": "Selector", "role": "epoll / kqueue + self-pipe", "tone": "teal", "icon": "server"},
+    {"id": "heap", "label": "_scheduled 堆", "role": "TimerHandle 最小堆", "tone": "amber", "icon": "clock"},
+    {"id": "ready", "label": "_ready 双端队列", "role": "FIFO Handle 批次", "tone": "green", "icon": "bolt"}
+  ],
+  "events": [
+    {"node": "heap", "t": 1.0, "kind": "dot", "label": "1. 清理取消定时器 (>100 且 >50% 重建)", "tone": "amber"},
+    {"node": "sel", "t": 3.0, "t2": 4.8, "kind": "gc_pause", "label": "2. select(timeout) 阻塞或 0 轮询", "pos": "above", "tone": "teal"},
+    {"node": "ready", "t": 7.5, "t2": 9.3, "kind": "gc_pause", "label": "5. 仅执行快照 ntodo 个 popleft", "pos": "above", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "loop", "to": "heap", "t1": 1.4, "t2": 2.2, "label": "查堆顶 _when 算 timeout", "mono": true, "tone": "amber"},
+    {"from": "loop", "to": "sel", "t1": 2.4, "t2": 3.0, "label": "_selector.select(timeout)", "mono": true, "tone": "teal"},
+    {"from": "sel", "to": "ready", "t1": 4.9, "t2": 5.6, "label": "3. _process_events 追加 I/O 回调", "mono": false, "tone": "teal"},
+    {"from": "heap", "to": "ready", "t1": 5.9, "t2": 6.7, "label": "4. _when < end_time 搬入 _ready", "mono": true, "tone": "amber"},
+    {"from": "ready", "to": "loop", "t1": 7.0, "t2": 7.5, "label": "ntodo = len(_ready) 锁批大小", "mono": true, "tone": "blue"}
+  ],
+  "callouts": [
+    {"node": "ready", "t": 8.4, "text": "回调期间新调用的 call_soon 会排在 ntodo 之后，延至下一轮 select() 之后再执行，保证 I/O 不被饿死。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "源码锚点：CPython 3.15.3 Lib/asyncio/base_events.py:1996-2081 与 selector_events.py。"
+}

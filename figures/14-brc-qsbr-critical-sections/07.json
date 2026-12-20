@@ -1,0 +1,41 @@
+{
+  "type": "quorum_ring",
+  "title": "1 B 互斥锁借 257 桶泊车表把队列移出对象头",
+  "subtitle": "Include/cpython/pylock.h & Python/parking_lot.c：对象头仅留 1 B 状态位，争用线程在栈上分配 wait_entry 按锁地址哈希泊车",
+  "badge": "拓扑结构",
+  "width": 1280,
+  "body_height": 460,
+  "mode": "quorum",
+  "nodes": [
+    {"id": "obj1", "label": "PyObject A", "tag": "0b01 已锁", "x": 0.13, "y": 0.24, "tone": "blue", "icon": "bolt"},
+    {"id": "obj2", "label": "PyObject B", "tag": "0b11 泊车", "x": 0.13, "y": 0.72, "tone": "amber", "icon": "clock"},
+    {"id": "b1", "label": "Bucket[h1]", "tag": "_PyRawMutex 8 B", "x": 0.48, "y": 0.24, "tone": "teal", "icon": "server"},
+    {"id": "b2", "label": "Bucket[h2]", "tag": "llist + waiters", "x": 0.48, "y": 0.72, "tone": "teal", "icon": "server"},
+    {"id": "w1", "label": "Waiter T1", "tag": "栈 _PySemaphore", "x": 0.87, "y": 0.24, "tone": "green"},
+    {"id": "w2", "label": "Waiter T2", "tag": ">1 ms 公平交接", "x": 0.87, "y": 0.72, "tone": "red", "icon": "crown"}
+  ],
+  "groups": [
+    {"label": "对象头 (1 B/对象)", "members": ["obj1", "obj2"], "tone": "blue"},
+    {"label": "静态泊车表 (257×32 B = 8.03 KiB)", "members": ["b1", "b2"], "tone": "teal"},
+    {"label": "等待线程原生栈 (0 堆分配)", "members": ["w1", "w2"], "tone": "amber"}
+  ],
+  "edges": [
+    {"from": "obj1", "to": "b1", "label": "快路径 1 B CAS 不进表", "tone": "blue", "dashed": true},
+    {"from": "obj2", "to": "b2", "label": "40 次 yield 后置位", "tone": "amber"},
+    {"from": "b2", "to": "w1", "label": "addr%257 挂 FIFO 链", "tone": "teal"},
+    {"from": "b2", "to": "w2", "label": "超 1 ms: handed_off=1", "tone": "red"}
+  ],
+  "side_notes": [
+    {
+      "title": "1,000 万对象锁空间",
+      "text": "1 B PyMutex 共 9.54 MiB，比 Linux 40 B pthread_mutex_t 省 97.5%，比 macOS 64 B 省 98.4%。",
+      "tone": "green"
+    },
+    {
+      "title": "防递归死锁设计",
+      "text": "桶锁用不依赖泊车表的 _PyRawMutex（8 B 指针直链栈上 waiter），Unpark 在放桶锁后唤醒。",
+      "tone": "amber"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Python/lock.c（MAX_SPIN_COUNT=40, TIME_TO_BE_FAIR_NS=1 ms）与 Python/parking_lot.c。"
+}

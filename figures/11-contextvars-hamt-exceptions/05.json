@@ -1,0 +1,49 @@
+{
+  "type": "matrix_diff",
+  "title": "五类并发边界在上下文继承与隔离上的语义取舍",
+  "subtitle": "对照 CPython 3.15.3 跨协程、跨线程、跨生成器与 ASGI 中间件的上下文传递行为与典型隐患",
+  "badge": "语义矩阵",
+  "width": 1160,
+  "name_col_title": "并发边界 / 机制",
+  "name_col_width": 230,
+  "columns": ["自动继承父值", "子修改回流父", "拷贝成本", "常见误用与防线"],
+  "col_weights": [1.0, 1.0, 1.1, 2.2],
+  "rows": [
+    {
+      "name": "asyncio.create_task()",
+      "subtitle": "默认 copy_context()",
+      "badge": "原生隔离",
+      "tone": "blue",
+      "cells": ["是（快照）", "否（隔离）", "O(1)（64 B）", "不可依赖子任务反写父 ContextVar；可用 context= 参数显式共享"]
+    },
+    {
+      "name": "asyncio.to_thread()",
+      "subtitle": "copy_context().run",
+      "badge": "推荐桥接",
+      "tone": "green",
+      "cells": ["是（快照）", "否（隔离）", "O(1)（64 B）", "封装了 copy_context().run 进默认线程池，优于裸 run_in_executor"]
+    },
+    {
+      "name": "ThreadPoolExecutor",
+      "subtitle": "submit() / 复用线程",
+      "badge": "默认断裂",
+      "tone": "red",
+      "cells": ["否（空/旧）", "否", "零拷贝", "线程池复用线程不会继承提交方 ContextVar，须显式包 copy_context().run"]
+    },
+    {
+      "name": "threading.Thread",
+      "subtitle": "3.14 thread_inherit",
+      "badge": "版本分歧",
+      "tone": "amber",
+      "cells": ["GIL 否 / t 是", "否（快照）", "O(1)（64 B）", "3.14+ GIL 构建默认 False，无 GIL 构建默认 True，可传 context= 显式固定"]
+    },
+    {
+      "name": "Async Generator",
+      "subtitle": "PEP 568 仍延期",
+      "badge": "清理陷阱",
+      "tone": "purple",
+      "cells": ["共享调用方", "是（同上下文）", "无额外快照", "提前 break 延后至 GC 触发异上下文 reset 报错，必配 contextlib.aclosing"]
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Modules/_asynciomodule.c、Lib/asyncio/threads.py、Lib/threading.py 与 PEP 567 / 568。"
+}

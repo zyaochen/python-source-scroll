@@ -1,0 +1,32 @@
+{
+  "type": "spacetime",
+  "title": "跨线程减计数推入 BRC 队列并在安全点或代合并清零",
+  "subtitle": "Python/brc.c：257 桶按 ob_tid % 257 定位归属线程，区分活跃线程通知与 detached 代合并两条路径",
+  "badge": "时序",
+  "width": 1180,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "worker", "label": "非归属线程 B", "role": "调用 Py_DECREF(ob)", "tone": "blue", "icon": "bolt"},
+    {"id": "bucket", "label": "BRC 桶 [tid%257]", "role": "bucket->mutex + 队列", "tone": "amber", "icon": "server"},
+    {"id": "owner", "label": "归属线程 A", "role": "ob->ob_tid 所有者", "tone": "green", "icon": "crown"}
+  ],
+  "events": [
+    {"node": "worker", "t": 0.8, "label": "shared CAS 0->QUEUED", "tone": "blue", "kind": "dot", "pos": "above"},
+    {"node": "owner", "t": 2.4, "label": "路径 1: ATTACHED 运行中", "tone": "green", "kind": "dot", "pos": "above"},
+    {"node": "owner", "t": 5.0, "label": "check_periodics 合并 Dealloc", "tone": "green", "kind": "commit", "pos": "below"},
+    {"node": "owner", "t": 6.2, "t2": 8.6, "label": "路径 2: DETACHED 阻塞(I/O/锁)", "tone": "red", "kind": "gc_pause", "pos": "above"},
+    {"node": "worker", "t": 9.2, "label": "放桶锁后 decref_merged", "tone": "teal", "kind": "commit", "pos": "above"}
+  ],
+  "messages": [
+    {"from": "worker", "to": "bucket", "t1": 1.3, "t2": 2.2, "label": "Push(objects_to_merge)", "tone": "blue", "mono": true},
+    {"from": "bucket", "to": "owner", "t1": 2.8, "t2": 3.8, "label": "置 _PY_EVAL_EXPLICIT_MERGE_BIT", "tone": "amber", "mono": true},
+    {"from": "owner", "to": "bucket", "t1": 4.2, "t2": 4.8, "label": "并入 local 栈即放锁", "tone": "green", "dashed": true},
+    {"from": "worker", "to": "bucket", "t1": 6.4, "t2": 7.1, "label": "gh-157838: TrySuspendDetached", "tone": "red", "mono": true},
+    {"from": "bucket", "to": "owner", "t1": 7.3, "t2": 8.3, "label": "挂起代合并后 ResumeDetached", "tone": "red", "dashed": true}
+  ],
+  "callouts": [
+    {"node": "worker", "t": 4.8, "text": "必须在桶锁外调 _Py_Dealloc，避免 __del__ 重入同桶死锁。", "side": "bottom", "tone": "amber"},
+    {"node": "owner", "t": 7.6, "text": "SUSPENDED 态阻断 attach，确保代合并安全清零 ob_ref_local。", "side": "bottom", "tone": "teal"}
+  ],
+  "note": "源码锚点：CPython 3.15.3 Python/brc.c（_Py_brc_queue_object / _Py_brc_merge_refcounts）与 gh-157838。"
+}

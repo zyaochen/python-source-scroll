@@ -1,0 +1,40 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "forkserver 靠单线程母进程隔离多线程锁污染",
+  "subtitle": "父进程仅经受认证 AF_UNIX 控制套接字与 SCM_RIGHTS 描述符请求单线程母进程派生 Worker",
+  "badge": "隔离边界",
+  "width": 1160,
+  "body_height": 480,
+  "nodes": [
+    {"id": "parent", "label": "多线程父进程", "tag": "含 RPC/OTel/BLAS 线程", "angle": -90, "tone": "amber", "icon": "crown"},
+    {"id": "sock", "label": "AF_UNIX 控制口", "tag": "0o600 + 32 B authkey", "angle": -18, "tone": "purple", "icon": "bolt"},
+    {"id": "server", "label": "ForkServer 母进程", "tag": "干净单线程 + preload", "angle": 54, "tone": "blue", "icon": "server"},
+    {"id": "worker", "label": "Worker 子进程", "tag": "os.fork() + _serve_one", "angle": 126, "tone": "green", "icon": "server"},
+    {"id": "tracker", "label": "ResourceTracker", "tag": "独立管道 EOF 清理", "angle": 198, "tone": "teal", "icon": "clock"}
+  ],
+  "groups": [
+    {"label": "干净单线程派生域", "members": ["server", "worker"], "tone": "blue"},
+    {"label": "认证与句柄传递通道", "members": ["parent", "sock", "tracker"], "tone": "purple"}
+  ],
+  "edges": [
+    {"from": "parent", "to": "sock", "label": "HMAC 双向挑战 + sendfds", "tone": "purple", "curve": -16},
+    {"from": "sock", "to": "server", "label": "SCM_RIGHTS (<=256 fd)", "tone": "blue", "curve": 14},
+    {"from": "server", "to": "worker", "label": "单线程 os.fork()", "tone": "green", "curve": 16},
+    {"from": "parent", "to": "worker", "label": "data_w 传 pickled 任务", "tone": "amber", "dashed": true, "curve": 22},
+    {"from": "worker", "to": "tracker", "label": "共享 tracker_fd", "tone": "teal", "dashed": true, "curve": -14}
+  ],
+  "side_notes": [
+    {
+      "title": "安全防线（3.14+）",
+      "text": "修复 CVE-2022-42919 后改用 0o600 文件系统套接字，3.14 再加 32 B 随机 authkey 双向挑战防同机未授权派生。",
+      "tone": "purple"
+    },
+    {
+      "title": "预加载红线",
+      "text": "set_forkserver_preload() 仅预导入无后台线程的纯计算/只读库；若预加载模块启动了 C 线程池，母进程将失去单线程保证。",
+      "tone": "red"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Lib/multiprocessing/forkserver.py（MAXFDS_TO_SEND=256、_AUTHKEY_LEN=32、SCM_RIGHTS）。"
+}

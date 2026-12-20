@@ -1,0 +1,39 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "闭包靠共享 Cell 间址连接外层栈帧与内层函数",
+  "subtitle": "循环内定义的所有 lambda 指向同一个 PyCellObject，既引发延迟绑定，也让存活回调钉死整棵对象图",
+  "badge": "闭包引用网",
+  "width": 1140,
+  "body_height": 470,
+  "nodes": [
+    {"id": "outer", "label": "外层 Frame", "tag": "MAKE_CELL 包装槽位", "angle": -90, "tone": "amber", "icon": "server"},
+    {"id": "cell", "label": "PyCellObject", "tag": "40 B / ob_ref 指针", "angle": -18, "tone": "blue", "icon": "crown"},
+    {"id": "payload", "label": "被捕获对象", "tag": "末轮 i 或 256 KiB 载荷", "angle": 54, "tone": "red", "icon": "crash"},
+    {"id": "fn1", "label": "Closure #1", "tag": "func_closure[0]", "angle": 126, "tone": "green", "icon": "bolt"},
+    {"id": "fn2", "label": "Closure #N", "tag": "func_closure[0]", "angle": 198, "tone": "green", "icon": "bolt"}
+  ],
+  "groups": [
+    {"label": "共享同一个 Cell 间址盒", "members": ["cell", "fn1", "fn2"], "tone": "blue"},
+    {"label": "外层帧返回后仍被强引用钉死", "members": ["cell", "payload"], "tone": "red"}
+  ],
+  "edges": [
+    {"from": "outer", "to": "cell", "label": "STORE_DEREF 反复覆写", "tone": "amber", "curve": -16},
+    {"from": "cell", "to": "payload", "label": "ob_ref 强引用", "tone": "red", "curve": 16},
+    {"from": "fn1", "to": "cell", "label": "LOAD_DEREF 延迟读取", "tone": "green", "curve": 14},
+    {"from": "fn2", "to": "cell", "label": "LOAD_DEREF 延迟读取", "tone": "green", "curve": -14}
+  ],
+  "side_notes": [
+    {
+      "title": "延迟绑定根因",
+      "text": "for i in range(n) 每轮执行 STORE_DEREF 改写同一个 Cell 的 ob_ref；循环结束后所有内层函数读到的都是终值 n-1。",
+      "tone": "amber"
+    },
+    {
+      "title": "内存钉死算例",
+      "text": "10,000 个注册回调若直接捕获 256 KiB 请求对象会钉死 2,502.52 MiB；先抽 64 B ID 再建闭包仅占 3.13 MiB（降 99.88%）。",
+      "tone": "red"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Objects/cellobject.c 与 Python/bytecodes.c（MAKE_CELL / COPY_FREE_VARS / LOAD_DEREF）。"
+}

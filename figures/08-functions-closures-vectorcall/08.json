@@ -1,0 +1,73 @@
+{
+  "type": "matrix_diff",
+  "title": "五类可调用对象在分配开销、分发路径与缓存上的取舍",
+  "subtitle": "CPython 3.15.3 LP64 实算对象尺寸、每千万次临时堆抖动（calc/08.py）与快路径守卫对照",
+  "badge": "调用矩阵",
+  "width": 1280,
+  "name_col_width": 200,
+  "name_col_title": "可调用形态",
+  "columns": ["对象尺寸 / 缓存池", "每千万次临时分配", "分发路径与标志位", "失效与退化诱因"],
+  "rows": [
+    {
+      "name": "纯 Python 函数",
+      "subtitle": "PyFunctionObject",
+      "badge": "帧内联",
+      "tone": "blue",
+      "cells": [
+        "168 B；4096 槽版本缓存表",
+        "0 MiB（直拷连续解释器帧）",
+        "CALL_PY_EXACT_ARGS 免 C 递归",
+        "热改 __code__/__defaults__ 永久失特化"
+      ]
+    },
+    {
+      "name": "直调实例方法",
+      "subtitle": "obj.m(x)",
+      "badge": "零绑定",
+      "tone": "green",
+      "cells": [
+        "0 B（跳过 PyMethodObject）",
+        "0 MiB（栈推 descr + self）",
+        "LOAD_ATTR_METHOD 与描述符标志",
+        "实例字典遮蔽同名属性或动态改类"
+      ]
+    },
+    {
+      "name": "逃逸绑定方法",
+      "subtitle": "bm = obj.m",
+      "badge": "池化复用",
+      "tone": "amber",
+      "cells": [
+        "64 B；pymethodobjects 20 槽池",
+        "610.35 MiB（池满或逃逸即分配）",
+        "特化指令解包 im_self 与 im_func",
+        "长存表钉死 self，多态调用触发退化"
+      ]
+    },
+    {
+      "name": "现代 C 扩展方法",
+      "subtitle": "METH_FASTCALL / O",
+      "badge": "Vectorcall",
+      "tone": "teal",
+      "cells": [
+        "72 B / 80 B（各 16 槽缓存池）",
+        "0 MiB（传 args[] 与常量键元组）",
+        "CALL_BUILTIN_FAST 直调 C 指针",
+        "传动态 **kwargs 需解包字典分配数组"
+      ]
+    },
+    {
+      "name": "旧式 C 扩展方法",
+      "subtitle": "METH_VARARGS|KW",
+      "badge": "装箱慢路",
+      "tone": "red",
+      "cells": [
+        "72 B；vectorcall 刻意置 NULL",
+        "2,365.11 MiB（64 B 元组 + 184 B 字典）",
+        "_PyObject_MakeTpCall 走 tp_call",
+        "高频热路径反复造弃容器拉高 GC 压力"
+      ]
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Objects/methodobject.c、classobject.c 与 Include/internal/pycore_freelist_state.h；算例见 calc/08.py。"
+}

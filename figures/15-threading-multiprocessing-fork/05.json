@@ -1,0 +1,53 @@
+{
+  "type": "matrix_diff",
+  "title": "三种启动方式在安全、启动耗时与内存上的定量取舍",
+  "subtitle": "基于 16 Worker 数据处理服务算例（父进程 408 MiB = 28 解释器 + 180 库 + 200 父态对象；calc/15.py）",
+  "badge": "方案对照",
+  "width": 1220,
+  "name_col_title": "启动方式",
+  "name_col_width": 185,
+  "col_weights": [1.05, 1.0, 1.15, 1.15, 1.15],
+  "columns": ["多线程安全", "16 路冷启耗时", "16 路估算 RSS", "数据传递约束", "Python 3.15 默认平台"],
+  "rows": [
+    {
+      "name": "fork",
+      "subtitle": "popen_fork.py",
+      "badge": "已非默认",
+      "tone": "red",
+      "cells": [
+        "不安全：继承 C 锁与线程遗孤，3.12+ 发 DeprecationWarning",
+        "24.0 ms（最快，约 1.5 ms/路）",
+        "低 CoW 1,438.4 MiB；高 CoW 膨胀至 3,377.6 MiB",
+        "可隐式读父进程闭包与全局变量（跨平台不可移植）",
+        "无（3.14 起全平台退出默认，仅显式 get_context 启用）"
+      ]
+    },
+    {
+      "name": "forkserver",
+      "subtitle": "popen_forkserver.py",
+      "badge": "POSIX 默认",
+      "tone": "blue",
+      "cells": [
+        "安全：由干净单线程母进程派生，配 32 B 随机 authkey 认证",
+        "268.0 ms（母进程 220 ms + 3.0 ms/路）",
+        "979.2 MiB（预加载只读库共享，较 spawn 省 64.9%）",
+        "参数须可 pickle，需 __main__ 保护；预加载库不得启线程",
+        "Linux 等非 macOS POSIX（要求存在可写临时目录）"
+      ]
+    },
+    {
+      "name": "spawn",
+      "subtitle": "popen_spawn_posix.py",
+      "badge": "最干净",
+      "tone": "green",
+      "cells": [
+        "最安全：每路均经 exec 全新解释器，零锁与零句柄残留",
+        "3,840.0 ms（串行每路约 240 ms 重导入）",
+        "2,788.8 MiB（各子进程独立加载 Python 对象图）",
+        "参数须可 pickle，需 __main__ 保护；支持 CUDA/ObjC",
+        "macOS（3.8+）、Windows，及 3.15 只读容器回退"
+      ]
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Lib/multiprocessing/context.py（gh-84559 / gh-155717）；RSS 与启动耗时由 calc/15.py 复算。"
+}

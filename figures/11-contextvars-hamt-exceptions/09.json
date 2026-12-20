@@ -1,0 +1,47 @@
+{
+  "type": "matrix_diff",
+  "title": "三起公开事故暴露上下文悬垂、持帧泄漏与环链重抛",
+  "subtitle": "对照 Datadog/CPython、Celery/aiohttp 与 Starlette 生产故障的触发机制、实测后果与根治补丁",
+  "badge": "事故对照",
+  "width": 1160,
+  "name_col_title": "公开事故 / 编号",
+  "name_col_width": 235,
+  "columns": ["触发机制（C 层根因）", "实测现象 / 量化影响", "根治方案与版本防线"],
+  "col_weights": [1.8, 1.6, 1.8],
+  "rows": [
+    {
+      "name": "Datadog dd-trace-py",
+      "subtitle": "cpython#148891（2026）",
+      "badge": "HAMT 段错误",
+      "tone": "red",
+      "cells": [
+        "Token 存入同 ContextVar 字典形成环；_PyHamt_Assoc 分配节点触发 GC 重入释放旧 HAMT",
+        "线上崩溃报 SIGSEGV（SEGV_MAPERR），栈顶落于 PyObject_GC_UnTrack <- PyContextVar_Set",
+        "dd-trace-py #17407 拆环；CPython PR #148928（3.15.3）在 set/del 前 Py_INCREF(old_vars)"
+      ]
+    },
+    {
+      "name": "Celery & aiohttp",
+      "subtitle": "#8882 & #10535（24–25）",
+      "badge": "持帧 OOM",
+      "tone": "amber",
+      "cells": [
+        "异常经 ExceptionInfo / DataQueue._exception 滞留，tb_frame 钉死局部载荷且漏清 __context__",
+        "Celery 1,000 次失败 RSS 34,896 -> 107,168 KiB；100 MiB 任务 40 次即撞 4 GiB 限额 OOM",
+        "Celery PR #9799 递归 traceback_clear + del tb；aiohttp PR #10556 关连接时清 _exception=None"
+      ]
+    },
+    {
+      "name": "Starlette 中间件",
+      "subtitle": "#2893 & PR #3341（25–26）",
+      "badge": "异常组环链",
+      "tone": "purple",
+      "cells": [
+        "BaseHTTPMiddleware 用 AnyIO TaskGroup 包裹并折叠异常，在 except 内重抛造 __context__ 自环",
+        "0.46.0 已捕获异常被重复抛出致中间件失效；exc -> BaseExceptionGroup -> exc 致日志器无限递归",
+        "0.46.2 PR #2911 修重抛；PR #3341 移出 except 块重抛；生产推荐迁移纯 ASGI 中间件"
+      ]
+    }
+  ],
+  "note": "全部事实与数字核自一手 GitHub Issue/PR（2026 年 12 月核对），详见第 5 章与参考文献 [24][27][28][29][30]。"
+}

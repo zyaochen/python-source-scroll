@@ -1,0 +1,32 @@
+{
+  "type": "spacetime",
+  "title": "yield from 借 SEND_GEN 透传数据与关闭",
+  "subtitle": "Python/codegen.c 编译出的 SEND / YIELD_VALUE 1 / CLEANUP_THROW / END_SEND 协作时序",
+  "badge": "委派时序",
+  "width": 1180,
+  "lane_height": 108,
+  "nodes": [
+    {"id": "caller", "label": "Caller", "role": "外层驱动方", "tone": "slate", "icon": "server"},
+    {"id": "outer", "label": "Outer Gen", "role": "yield from sub()", "tone": "blue", "icon": "bolt"},
+    {"id": "sub", "label": "Sub Gen", "role": "被委派子生成器", "tone": "teal", "icon": "bolt"}
+  ],
+  "messages": [
+    {"from": "caller", "to": "outer", "t1": 0.6, "t2": 1.3, "label": "send(None) 启动", "tone": "blue"},
+    {"from": "outer", "to": "sub", "t1": 1.7, "t2": 2.5, "label": "SEND_GEN 内联压帧 (0 C栈)", "tone": "green"},
+    {"from": "sub", "to": "outer", "t1": 2.9, "t2": 3.6, "label": "YIELD_VALUE 0 产出 v1", "tone": "teal"},
+    {"from": "outer", "to": "caller", "t1": 3.9, "t2": 4.7, "label": "YIELD_VALUE 1 (置 YIELD_FROM 态)", "tone": "blue"},
+    {"from": "caller", "to": "outer", "t1": 5.3, "t2": 6.0, "label": "send(x) / throw(err)", "tone": "amber"},
+    {"from": "outer", "to": "sub", "t1": 6.3, "t2": 7.1, "label": "C 层直透 _gen_throw / SEND", "tone": "amber"},
+    {"from": "sub", "to": "outer", "t1": 7.6, "t2": 8.4, "label": "return ret -> StopIteration(ret)", "tone": "green"},
+    {"from": "outer", "to": "caller", "t1": 8.9, "t2": 9.6, "label": "END_SEND 解包 ret", "tone": "blue", "style": "dashed"}
+  ],
+  "events": [
+    {"node": "outer", "t": 1.5, "label": "GET_ITER(YIELD_FROM)", "tone": "blue", "kind": "dot", "pos": "above"},
+    {"node": "outer", "t": 4.9, "label": "StackPeek(2)=sub", "tone": "teal", "kind": "commit", "pos": "below"},
+    {"node": "outer", "t": 8.6, "label": "CLEANUP_THROW / END_SEND", "tone": "green", "kind": "commit", "pos": "above"}
+  ],
+  "callouts": [
+    {"node": "caller", "t": 6.0, "text": "若调用 outer.close()，C 层先 gen_close_iter(sub) 关闭子迭代器，再向 outer 抛 GeneratorExit。", "side": "top", "tone": "red"}
+  ],
+  "note": "源码锚点：CPython 3.15.3 Python/codegen.c:495-515、Python/bytecodes.c:1676-1745 与 Objects/genobject.c:493-717。"
+}

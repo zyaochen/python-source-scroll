@@ -1,0 +1,31 @@
+{
+  "type": "spacetime",
+  "title": "POSIX 信号异步置位但仅在主线程安全点投递执行",
+  "subtitle": "内核可将 SIGTERM 递送给任意 OS 线程，Modules/signalmodule.c 通过原子标志与 wakeup.fd 汇总到主线程",
+  "badge": "信号时序",
+  "width": 1160,
+  "lane_height": 110,
+  "nodes": [
+    {"id": "os", "label": "OS 内核", "role": "异步信号源", "tone": "slate", "icon": "bolt"},
+    {"id": "worker", "label": "Worker 线程", "role": "任意非主线程", "tone": "amber", "icon": "server"},
+    {"id": "sig", "label": "signal 全局态", "role": "Handlers[] + wakeup.fd", "tone": "purple", "icon": "clock"},
+    {"id": "main", "label": "主解释器主线程", "role": "唯一执行 Python 回调", "tone": "blue", "icon": "crown"}
+  ],
+  "messages": [
+    {"from": "os", "to": "worker", "t1": 0.8, "t2": 1.6, "label": "1. 递送 SIGTERM（随机落点）", "tone": "amber"},
+    {"from": "worker", "to": "sig", "t1": 2.1, "t2": 3.1, "label": "2. 原子置 tripped=1 与 is_tripped=1", "mono": true, "tone": "purple"},
+    {"from": "worker", "to": "sig", "t1": 3.8, "t2": 4.8, "label": "3. _PyEval_SignalReceived() 置位 eval_breaker", "mono": true, "tone": "blue"},
+    {"from": "worker", "to": "sig", "t1": 5.4, "t2": 6.4, "label": "4. 向 wakeup.fd 写 1 B sig_num (bpo-30038)", "mono": true, "tone": "teal"},
+    {"from": "sig", "to": "main", "t1": 7.0, "t2": 8.0, "label": "5. 唤醒 select / 安全点进 PyErr_CheckSignals", "mono": true, "tone": "green"}
+  ],
+  "events": [
+    {"node": "worker", "t": 1.9, "label": "signal_handler()", "tone": "amber", "kind": "dot", "pos": "above"},
+    {"node": "main", "t": 4.2, "t2": 6.8, "label": "阻塞在 C 锁/I/O 时信号延迟", "tone": "red", "kind": "gc_pause", "pos": "above"},
+    {"node": "main", "t": 8.8, "label": "执行注册的 Python 处理器", "tone": "green", "kind": "commit", "pos": "above"}
+  ],
+  "callouts": [
+    {"node": "worker", "t": 2.2, "text": "子线程调用 signal.signal() 直接抛出 ValueError", "side": "bottom", "tone": "red"},
+    {"node": "main", "t": 8.4, "text": "主线程若被 C 扩展长阻塞，SIGTERM 无法及时响应", "side": "bottom", "tone": "amber"}
+  ],
+  "note": "源码锚点：CPython 3.15.3 Modules/signalmodule.c（trip_signal、signal_signal_impl、_Py_ThreadCanHandleSignals）。"
+}

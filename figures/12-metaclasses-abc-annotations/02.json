@@ -1,0 +1,31 @@
+{
+  "type": "spacetime",
+  "title": "class 语句经六步协议把字节码变成类型对象",
+  "subtitle": "Python/bltinmodule.c 与 Objects/typeobject.c 严格约束 __prepare__、__set_name__ 与 __init_subclass__ 顺序",
+  "badge": "构造时序",
+  "width": 1200,
+  "lane_height": 100,
+  "nodes": [
+    {"id": "bc", "label": "__build_class__", "role": "Python/bltinmodule.c", "tone": "blue", "icon": "bolt"},
+    {"id": "meta", "label": "Winner Metaclass", "role": "__prepare__ / __call__", "tone": "purple", "icon": "crown"},
+    {"id": "tnew", "label": "type_new_impl", "role": "Objects/typeobject.c", "tone": "green", "icon": "server"}
+  ],
+  "events": [
+    {"node": "bc", "t": 0.9, "kind": "dot", "label": "update_bases + 选元类", "tone": "blue"},
+    {"node": "bc", "t": 3.3, "t2": 4.7, "kind": "gc_pause", "label": "_PyEval_Vector 执行类体", "pos": "above", "tone": "amber"},
+    {"node": "tnew", "t": 6.6, "kind": "dot", "label": "type_ready_publish (C3 MRO)", "tone": "green"},
+    {"node": "bc", "t": 9.3, "kind": "dot", "label": "校验 __classcell__ == cls", "tone": "blue"}
+  ],
+  "messages": [
+    {"from": "bc", "to": "meta", "t1": 1.5, "t2": 2.2, "label": "meta.__prepare__(name, bases)", "mono": true, "tone": "purple"},
+    {"from": "meta", "to": "bc", "t1": 2.4, "t2": 3.0, "label": "返回 mapping ns", "tone": "purple"},
+    {"from": "bc", "to": "meta", "t1": 4.9, "t2": 5.5, "label": "meta(name, bases, ns, **mkw)", "mono": true, "tone": "blue"},
+    {"from": "meta", "to": "tnew", "t1": 5.6, "t2": 6.2, "label": "type_call -> type_new_impl", "mono": true, "tone": "green"},
+    {"from": "tnew", "to": "meta", "t1": 7.3, "t2": 8.0, "label": "set_names -> init_subclass", "mono": true, "tone": "green"},
+    {"from": "meta", "to": "bc", "t1": 8.2, "t2": 8.9, "label": "meta.__init__ 返回 cls", "mono": true, "tone": "blue"}
+  ],
+  "callouts": [
+    {"node": "tnew", "t": 7.6, "text": "严格先后：__set_name__ 早于 __init_subclass__，二者均在 type.__new__ 返回前、元类 __init__ 之前执行。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "源码锚点：CPython 3.15.3 Python/bltinmodule.c:102-247 与 Objects/typeobject.c:5035-5077。"
+}

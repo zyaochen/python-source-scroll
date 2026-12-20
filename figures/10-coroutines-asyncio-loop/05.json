@@ -1,0 +1,26 @@
+{
+  "type": "state_machine",
+  "title": "TaskGroup 以取消计数与 abort 状态机协调父子收口",
+  "subtitle": "Lib/asyncio/taskgroups.py 用 _aborting 与 _parent_cancel_requested 区分内部失败、主动取消与外部超时",
+  "badge": "结构化并发",
+  "width": 1160,
+  "row_height": 182,
+  "states": [
+    {"id": "entered", "label": "ENTERED 运行中", "sub": "_tasks 强引用全部子任务", "row": 0, "col": 0, "tone": "blue", "icon": "bolt"},
+    {"id": "aborting", "label": "ABORTING 级联取消", "sub": "拒绝新建并 cancel 全部剩余子任务", "row": 0, "col": 1, "tone": "amber", "icon": "clock"},
+    {"id": "draining", "label": "EXITING 等待排空", "sub": "while _tasks: await _on_completed_fut", "row": 1, "col": 1, "tone": "purple", "icon": "zzz"},
+    {"id": "settled", "label": "收口裁决退出", "sub": "uncancel 核计后抛 ExceptionGroup 或返回", "row": 1, "col": 0, "tone": "green", "icon": "crown"}
+  ],
+  "transitions": [
+    {"from": "entered", "to": "aborting", "label": "子任务抛错 / tg.cancel() / 块内异常", "tone": "red", "curve": -22},
+    {"from": "entered", "to": "draining", "label": "正常离开 async with 块", "tone": "blue", "curve": 18},
+    {"from": "aborting", "to": "draining", "label": "取消 _parent_task 打断块内 await", "tone": "amber", "curve": 20},
+    {"from": "draining", "to": "settled", "label": "全部子任务退出 -> 核对 uncancel()", "tone": "green", "curve": 22}
+  ],
+  "guards_title": "PEP 654 与 Python 3.15 收口不变量（Lib/asyncio/taskgroups.py）",
+  "guards": [
+    "任何子任务退出前绝不离开 __aexit__；外部反复 cancel 仍在 while _tasks 循环内兜住并传播",
+    "gh-155433 修复：uncancel() > 0 时保留外部 CancelledError，避免 tg.cancel() 吞掉外层 asyncio.timeout()"
+  ],
+  "note": "源码锚点：CPython 3.15.3 Lib/asyncio/taskgroups.py:86-239、309-335。"
+}

@@ -1,0 +1,26 @@
+{
+  "type": "state_machine",
+  "title": "修改函数关键属性会使 func_version 永久清零",
+  "subtitle": "Objects/funcobject.c 用 32 位版本号支撑 CALL 特化与 Tier 2，一旦热改属性便 STW 失活且永不恢复",
+  "badge": "版本状态机",
+  "width": 1140,
+  "row_height": 176,
+  "states": [
+    {"id": "unset", "label": "FUNC_VERSION_UNSET (0)", "sub": "PyFunction_New 初始未赋版本", "row": 0, "col": 0, "tone": "slate", "icon": "server"},
+    {"id": "valid", "label": "version >= 2 (有效态)", "sub": "写入 4096 槽 func_version_cache", "row": 0, "col": 1, "tone": "green", "icon": "bolt"},
+    {"id": "cleared", "label": "FUNC_VERSION_CLEARED (1)", "sub": "STW 清版本 + Tier 2 执行器失效", "row": 1, "col": 1, "tone": "red", "icon": "crash"},
+    {"id": "overflow", "label": "next_version == 0 (溢出)", "sub": "uint32 耗尽后新函数永不特化", "row": 1, "col": 0, "tone": "amber", "icon": "clock"}
+  ],
+  "transitions": [
+    {"from": "unset", "to": "valid", "label": "MAKE_FUNCTION 赋 co_version", "tone": "green", "curve": -24},
+    {"from": "valid", "to": "valid", "label": "CALL_PY_EXACT_ARGS 守卫命中", "tone": "blue", "curve": -34},
+    {"from": "valid", "to": "cleared", "label": "改 __code__/__defaults__/__kwdefaults__", "tone": "red", "curve": 24},
+    {"from": "unset", "to": "overflow", "label": "uint32 计数器回绕归零", "tone": "amber", "style": "dashed", "curve": 22}
+  ],
+  "guards_title": "不可逆失活不变量（Include/internal/pycore_function.h）",
+  "guards": [
+    "仅 version >= FUNC_VERSION_FIRST_VALID (2) 允许特化；func_clear_version() 写 1 后永不再分配新号",
+    "修改 __code__/__defaults__/vectorcall 必先调用 _PyEval_StopTheWorld(interp) 并作废 Tier 2 依赖"
+  ],
+  "note": "源码锚点：CPython 3.15.3 Objects/funcobject.c:319-459 与 Objects/codeobject.c:561-566。"
+}

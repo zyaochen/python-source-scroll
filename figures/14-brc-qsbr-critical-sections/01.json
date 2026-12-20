@@ -1,0 +1,62 @@
+{
+  "type": "evolution_chain",
+  "title": "四根内部支柱合力拆掉 GIL 并守住单线程性能",
+  "subtitle": "CPython 3.15.3 无 GIL 运行时不是单一锁替换，而是计数、回收、防死锁与轻量锁四层协同",
+  "badge": "架构总览",
+  "width": 1220,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "支柱 1 · brc.c",
+      "title": "偏向引用计数 BRC",
+      "problem": "全原子 Py_INCREF/DECREF 让 93–99.98% 单线程对象白付总线锁",
+      "breakthrough": "拆 ob_ref_local 非原子与 ob_ref_shared 原子，257 桶队列异步合并",
+      "new_pain": "归属线程长期 detached 会滞留大对象，3.15.3 补代合并修复",
+      "tone": "blue"
+    },
+    {
+      "era": "支柱 2 · qsbr.c",
+      "title": "QSBR 宽限期回收",
+      "problem": "list 数组与 dict 键表并发无锁读时，立即 free 会触发 UAF",
+      "breakthrough": "奇数写序号 wr_seq + eval_breaker 静默打卡 + 1 MiB 字节阈值",
+      "new_pain": "未 detach 的阻塞 C 调用会卡死 rd_seq，千线程 poll 扫 O(T)",
+      "tone": "teal"
+    },
+    {
+      "era": "支柱 3 · critical_section.c",
+      "title": "细粒度临界区栈",
+      "problem": "每对象直接加锁在 __hash__/__eq__/__del__ 嵌套回调中必死锁",
+      "breakthrough": "2-bit 标记指针栈在阻塞时按需挂起外层锁，双锁按地址升序",
+      "new_pain": "非强互斥：内层阻塞或 Py_DECREF 会暂停外层，暴露半更新态",
+      "tone": "amber"
+    },
+    {
+      "era": "支柱 4 · lock.c + parking_lot.c",
+      "title": "1 B PyMutex 与泊车表",
+      "problem": "40–64 B OS 互斥锁塞不进千万级 PyObject 对象头",
+      "breakthrough": "2 位状态 1 B 锁 + 40 次微自旋 + 1 ms 公平交接 + 257 桶泊车表",
+      "new_pain": "1 ms 公平交接曾与 STW 暂停冲突，3.15.3 在慢路径判 world_stopped",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "快路径（单线程 / 读多写少）",
+      "detail": "非原子 local 计数 + 无锁 _Py_TryIncrefCompare + 1 B 内联 CAS，保住单核仅 5–10% 税",
+      "tone": "blue"
+    },
+    {
+      "title": "慢路径（跨核共享 / 争用 / 释放）",
+      "detail": "257 桶 BRC 合并 + QSBR 4 KiB 延迟块 + 挂起栈释放 + 257 桶 ParkingLot 信号量休眠",
+      "tone": "amber"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "四支柱耦合点",
+      "text": "eval_breaker 同时承担 QSBR 静默打卡、BRC 合并、延迟队列清空与 STW 暂停，四机制在此汇合。",
+      "tone": "blue"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Python/brc.c、qsbr.c、critical_section.c、lock.c、parking_lot.c。"
+}

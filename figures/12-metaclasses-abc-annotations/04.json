@@ -1,0 +1,29 @@
+{
+  "type": "state_machine",
+  "title": "ABCMeta 子类检查经六级状态流转并受全局计数失效",
+  "subtitle": "Modules/_abc.c 在 _abc_subclasscheck 中串联正负缓存、__subclasshook__、MRO、注册表与递归子类遍历",
+  "badge": "ABC 状态机",
+  "width": 1160,
+  "row_height": 176,
+  "states": [
+    {"id": "pos", "label": "1. 查 _abc_cache", "sub": "命中立即返 True", "row": 0, "col": 0, "tone": "green", "icon": "bolt"},
+    {"id": "neg", "label": "2. 查 _abc_negative_cache", "sub": "校验 version == counter", "row": 0, "col": 1, "tone": "amber", "icon": "clock"},
+    {"id": "hook", "label": "3-4. hook 与 MRO", "sub": "__subclasshook__ / IsSubtype", "row": 0, "col": 2, "tone": "blue", "icon": "server"},
+    {"id": "reg", "label": "5. 扫 _abc_registry", "sub": "拷 frozenset 递归查注册类", "row": 1, "col": 2, "tone": "purple", "icon": "server"},
+    {"id": "sub", "label": "6. 递归 __subclasses__", "sub": "逐子 ABC 递归并写负缓存", "row": 1, "col": 1, "tone": "red", "icon": "crash"},
+    {"id": "inv", "label": "全局 counter++", "sub": "任一 ABC register() 触发", "row": 1, "col": 0, "tone": "red", "icon": "bolt"}
+  ],
+  "transitions": [
+    {"from": "pos", "to": "neg", "label": "正缓存未命中", "tone": "amber", "curve": -16},
+    {"from": "neg", "to": "hook", "label": "未命中或版本过期清空", "tone": "blue", "curve": -16},
+    {"from": "hook", "to": "reg", "label": "NotImplemented 且非直系", "tone": "purple", "curve": 18},
+    {"from": "reg", "to": "sub", "label": "注册表未命中", "tone": "red", "curve": 18},
+    {"from": "inv", "to": "neg", "label": "version < counter 整表清空", "tone": "red", "style": "dashed", "curve": -22}
+  ],
+  "guards_title": "性能与缓存不变量（Modules/_abc.c）",
+  "guards": [
+    "全解释器仅有一枚 uint64_t abc_invalidation_counter：任意 ABC 调用 register() 都会让全部 ABC 的负缓存整体失效",
+    "第 6 步未命中时，不仅当前 ABC 写负缓存，其每个直接子类在递归中也会各自写入一条 WeakRef 负缓存项"
+  ],
+  "note": "源码锚点：CPython 3.15.3 Modules/_abc.c:717-919（_abc__abc_subclasscheck_impl）。"
+}

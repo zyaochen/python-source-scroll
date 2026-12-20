@@ -1,0 +1,25 @@
+{
+  "type": "decision_tree",
+  "title": "多进程并发按线程态、数据体量与隔离需求逐层选型",
+  "subtitle": "结合启动方式与跨进程通信载荷特征，避开多线程 fork 死锁、CoW 雪崩与 pickle OOM",
+  "badge": "选型树",
+  "width": 1220,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "运行在 macOS / Windows、使用 CUDA，或处于无写权限临时目录的只读容器？"},
+    {"id": "o_spawn", "kind": "recommend", "label": "采用 spawn 启动方式", "detail": "每路全新解释器，规避 ObjC/CUDA 毒化与控制口权限报错", "tone": "green"},
+    {"id": "q2", "kind": "question", "label": "Linux 等 POSIX 环境：跨进程单次传输载荷是否达到 1 MiB 及以上？"},
+    {"id": "o_fs_shm", "kind": "recommend", "label": "forkserver + SharedMemory 零拷贝", "detail": "单线程母进程预加载库（16 路 979.2 MiB）+ 共享内存消除 4.0x 峰值；跨独立进程设 track=False", "tone": "blue"},
+    {"id": "q3", "kind": "question", "label": "小消息场景（<1 MiB）：进程是否绝对单线程且可做强隔离测试？"},
+    {"id": "o_fs_q", "kind": "recommend", "label": "默认 forkserver + 有界 Queue", "detail": "兼顾多线程安全与 268 ms 级池启动，避免隐式继承外部 C 锁", "tone": "teal"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：多线程服务硬切 fork + Queue 传大数组", "detail": "叠加外部 C 锁永久死锁、CoW 内存膨胀与 4.0x pickle OOM 三重隐患", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_spawn", "label": "是", "tone": "green"},
+    {"from": "q1", "to": "q2", "label": "否（标准 Linux）", "tone": "blue"},
+    {"from": "q2", "to": "o_fs_shm", "label": "是（>=1 MiB）", "tone": "blue"},
+    {"from": "q2", "to": "q3", "label": "否（<1 MiB）", "tone": "teal"},
+    {"from": "q3", "to": "o_fs_q", "label": "含线程 / 默认推荐", "tone": "teal"},
+    {"from": "q3", "to": "warn", "label": "误用多线程 fork", "tone": "red"}
+  ],
+  "note": "依据 CPython 3.15.3 context.py / forkserver.py / shared_memory.py 与 calc/15.py 算例。"
+}

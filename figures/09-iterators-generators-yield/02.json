@@ -1,0 +1,43 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "三层迭代协议通过槽位与虚拟索引统一分派",
+  "subtitle": "CPython 3.15.3 Python/ceval.c _PyEval_GetIter 与 Objects/abstract.c 的多路分派拓扑",
+  "badge": "协议分派",
+  "width": 1160,
+  "body_height": 470,
+  "nodes": [
+    {"id": "entry", "label": "GET_ITER", "tag": "字节码入口", "x": 0.14, "y": 0.50, "tone": "blue", "icon": "bolt"},
+    {"id": "virtual", "label": "_tp_iteritem", "tag": "list/tuple/str/bytes", "x": 0.44, "y": 0.18, "tone": "green", "icon": "bolt"},
+    {"id": "selfiter", "label": "PyObject_SelfIter", "tag": "gen/itertools/iter", "x": 0.44, "y": 0.50, "tone": "blue", "icon": "server"},
+    {"id": "tpiter", "label": "tp_iter / PySeqIter", "tag": "自定义类与旧序列", "x": 0.44, "y": 0.82, "tone": "amber", "icon": "server"},
+    {"id": "for_fast", "label": "FOR_ITER 特化簇", "tag": "LIST/TUPLE/RANGE/GEN", "x": 0.78, "y": 0.30, "tone": "green", "icon": "crown"},
+    {"id": "nextitem", "label": "PyIter_NextItem", "tag": "1有值 / 0耗尽 / -1报错", "x": 0.78, "y": 0.74, "tone": "teal", "icon": "server"}
+  ],
+  "groups": [
+    {"label": "零堆分配快路径（3.15 虚拟迭代）", "members": ["virtual", "for_fast"], "tone": "green"},
+    {"label": "通用协议与 C API 兜底", "members": ["tpiter", "nextitem"], "tone": "amber"}
+  ],
+  "edges": [
+    {"from": "entry", "to": "virtual", "label": "GET_ITER_VIRTUAL 推标记 0", "tone": "green", "curve": -18},
+    {"from": "entry", "to": "selfiter", "label": "GET_ITER_SELF 推 NULL", "tone": "blue", "curve": 0},
+    {"from": "entry", "to": "tpiter", "label": "PyObject_GetIter()", "tone": "amber", "curve": 18},
+    {"from": "virtual", "to": "for_fast", "label": "栈槽 tagged int 自增 (0 B)", "tone": "green", "curve": -12},
+    {"from": "selfiter", "to": "for_fast", "label": "FOR_ITER_GEN 内联帧", "tone": "blue", "curve": -10},
+    {"from": "selfiter", "to": "nextitem", "label": "tp_iternext 通用路径", "tone": "teal", "dashed": true, "curve": 10},
+    {"from": "tpiter", "to": "nextitem", "label": "48 B PySeqIterObject", "tone": "amber", "curve": 12}
+  ],
+  "side_notes": [
+    {
+      "title": "3.15 零分配收益",
+      "text": "1,000 万次短列表循环省去 457.76 MiB 临时迭代器分配与 GC 追踪（calc/09.py）。",
+      "tone": "green"
+    },
+    {
+      "title": "3.14 消除二义性",
+      "text": "PyIter_NextItem 用 1/0/-1 区分正常耗尽与异常，取代旧 PyIter_Next 的 NULL 复用。",
+      "tone": "amber"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Python/bytecodes.c:3719-3824、Python/ceval.c:1159、Objects/abstract.c:2812-2928。"
+}

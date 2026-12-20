@@ -1,0 +1,64 @@
+{
+  "type": "log_tape",
+  "title": "ARGUMENTS_OFFSET 预留负一槽位零拷贝前插 self",
+  "subtitle": "Objects/call.c 的 _PyObject_VectorcallPrepend 利用 nargsf 最高位免除参数数组拷贝与堆分配",
+  "badge": "参数向量布局",
+  "width": 1220,
+  "panels": [
+    {
+      "label": "(a) 置位 PY_VECTORCALL_ARGUMENTS_OFFSET（nargsf 最高位 = 1）：原位改写 args[-1] 为 im_self，返回后恢复",
+      "replicas": [
+        {
+          "label": "调用前栈",
+          "role": "预留 args[-1]",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": -1, "cmd": "args[-1]: tmp", "state": "committed"},
+            {"idx": 2, "term": 0, "cmd": "args[0]: pos0", "state": "committed"},
+            {"idx": 3, "term": 1, "cmd": "args[1]: pos1", "state": "committed"},
+            {"idx": 4, "term": 2, "cmd": "args[2]: kw0", "state": "committed"},
+            {"idx": 5, "term": 3, "cmd": "args[3]: kw1", "state": "committed"}
+          ]
+        },
+        {
+          "label": "前插后栈",
+          "role": "0 分配 0 拷贝",
+          "icon": "bolt",
+          "tone": "green",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "new[0]: im_self", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "new[1]: pos0", "state": "committed"},
+            {"idx": 3, "term": 2, "cmd": "new[2]: pos1", "state": "committed"},
+            {"idx": 4, "term": 3, "cmd": "new[3]: kw0", "state": "committed"},
+            {"idx": 5, "term": 4, "cmd": "new[4]: kw1", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "method_vectorcall 把 newargs = args - 1、nargs + 1 直传 _PyObject_VectorcallTstate，调用返回再还原 args[-1] = tmp"
+    },
+    {
+      "label": "(b) 未置位标志时退回拷贝路径：总参 <= 4 用 C 栈 small_stack[5]（40 B），超过 4 个则 PyMem_Malloc 堆分配",
+      "replicas": [
+        {
+          "label": "回退拷贝",
+          "role": "memcpy 整段参数",
+          "icon": "clock",
+          "tone": "red",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "buf[0]=im_self", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "memcpy(buf+1)", "state": "committed"},
+            {"idx": 3, "term": 2, "cmd": "<=4 参: C 栈", "state": "committed"},
+            {"idx": 4, "term": 3, "cmd": ">4 参: Malloc", "state": "committed"},
+            {"idx": 5, "term": 4, "cmd": "返回后 Free", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "C 扩展用 PyObject_CallOneArg / PyObject_CallMethodNoArgs 等标准辅助函数会自动开启 ARGUMENTS_OFFSET"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Include/abstract.h:286、Include/internal/pycore_call.h:24 与 Objects/call.c:831-884。"
+}

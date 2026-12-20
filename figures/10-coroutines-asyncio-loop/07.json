@@ -1,0 +1,61 @@
+{
+  "type": "matrix_diff",
+  "title": "标准事件循环、uvloop、线程池与多进程的执行边界对照",
+  "subtitle": "围绕 I/O 吞吐、每任务内存、GIL 约束与 3.14/3.15 自省生态的工程取舍",
+  "badge": "方案对照",
+  "width": 1180,
+  "name_col_width": 196,
+  "name_col_title": "调度与执行层",
+  "columns": ["调度内核与 I/O", "10 万任务 / 并发内存", "GIL 与 CPU 阻塞影响", "诊断与平台边界"],
+  "rows": [
+    {
+      "name": "SelectorEventLoop",
+      "subtitle": "CPython 标准循环",
+      "badge": "默认稳妥",
+      "tone": "blue",
+      "cells": [
+        "Python _run_once + selectors (epoll / kqueue)",
+        "最小挂起 760 B/任务，10 万任务约 72.48 MiB",
+        "单线程协作；任一同步阻塞冻结全部协程",
+        "全平台；完整支持 debug 慢回调与 ps/pstree"
+      ]
+    },
+    {
+      "name": "uvloop",
+      "subtitle": "Cython + libuv",
+      "badge": "高吞吐 I/O",
+      "tone": "green",
+      "cells": [
+        "C 层 libuv 循环绕过 Python Handle 包装，快 2–4x",
+        "C 结构更紧凑，高并发网络缓冲更省对象分配",
+        "仍为单线程协作；同样被同步调用与 GIL 卡死",
+        "仅 Unix/Linux/macOS；需对齐 CPython 任务链表钩子"
+      ]
+    },
+    {
+      "name": "to_thread / 线程池",
+      "subtitle": "ThreadPoolExecutor",
+      "badge": "卸载阻塞 I/O",
+      "tone": "amber",
+      "cells": [
+        "call_soon_threadsafe + socketpair 唤醒主循环",
+        "4 vCPU 默认仅 8 线程；单线程栈约 8 MiB 虚拟地址",
+        "释放 GIL 的 C/I/O 可解阻塞；纯 Python CPU 仍争 GIL",
+        "任务取消不会杀掉底层线程，队列满会静默积压"
+      ]
+    },
+    {
+      "name": "ProcessPool / 多核",
+      "subtitle": "多进程 / 子解释器",
+      "badge": "重计算卸载",
+      "tone": "slate",
+      "cells": [
+        "IPC / 独立解释器隔离计算，主循环仅管网络接入",
+        "进程级常驻内存倍增，须控 worker 数与载荷拷贝",
+        "彻底绕开单 GIL 与事件循环饥饿，跑满多核",
+        "有 pickle 序列化或 XIData 跨界成本"
+      ]
+    }
+  ],
+  "note": "源码与基准依据：CPython 3.15.3、MagicStack/uvloop README、calc/10.py。"
+}

@@ -1,0 +1,75 @@
+{
+  "type": "log_tape",
+  "title": "QSBR 靠 64 B 填充与 4 KiB 块消除伪共享",
+  "subtitle": "Include/internal/pycore_qsbr.h & Objects/obmalloc.c：每线程独占缓存行，延迟释放按 4096 B 单页成块管理",
+  "badge": "内存剖面",
+  "width": 1260,
+  "panels": [
+    {
+      "label": "(a) _qsbr_shared.array：64 字节对齐数组（MIN_ARRAY_SIZE=8，倍增时 STW）",
+      "replicas": [
+        {
+          "label": "_qsbr_pad[0]",
+          "role": "64 B 缓存行",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "seq (8 B)", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "shared+ts (16 B)", "state": "committed"},
+            {"idx": 3, "term": 24, "cmd": "deferred (24 B)", "state": "committed"},
+            {"idx": 4, "term": 48, "cmd": "flags+next (16 B)", "state": "committed"},
+            {"idx": 5, "term": 64, "cmd": "pad 64 B 对齐", "state": "normal"}
+          ]
+        },
+        {
+          "label": "_qsbr_pad[1]",
+          "role": "独立 64 B 行",
+          "icon": "server",
+          "tone": "teal",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 64, "cmd": "seq (8 B)", "state": "committed"},
+            {"idx": 2, "term": 72, "cmd": "shared+ts (16 B)", "state": "committed"},
+            {"idx": 3, "term": 88, "cmd": "deferred (24 B)", "state": "committed"},
+            {"idx": 4, "term": 112, "cmd": "flags+next+pad", "state": "normal"}
+          ]
+        }
+      ],
+      "callout": "16 线程仅占 1.0 KiB，poll 扫 ~0.19 µs；扩至 1024 线程占 64.0 KiB，poll 扫升至 ~12.29 µs（calc/14.py）"
+    },
+    {
+      "label": "(b) struct _mem_work_chunk：精确 4096 B 单页（32 B 头 + 254 × 16 B 工作项）",
+      "replicas": [
+        {
+          "label": "Chunk Header",
+          "role": "32 B",
+          "icon": "bolt",
+          "tone": "amber",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "llist_node (16 B)", "state": "committed"},
+            {"idx": 2, "term": 16, "cmd": "rd_idx (8 B)", "state": "committed"},
+            {"idx": 3, "term": 24, "cmd": "wr_idx (8 B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "array[0..253]",
+          "role": "4064 B (254 项)",
+          "icon": "bolt",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 32, "cmd": "ptr|0 Free", "state": "committed"},
+            {"idx": 2, "term": 48, "cmd": "ptr|1 DecRef", "state": "committed"},
+            {"idx": 3, "term": 64, "cmd": "qsbr_goal (8 B)", "state": "committed"},
+            {"idx": 4, "term": 2064, "cmd": "127 项推进 wr", "state": "conflict"},
+            {"idx": 5, "term": 4080, "cmd": "254 项满页切块", "state": "normal"}
+          ]
+        }
+      ],
+      "callout": "ptr 最低位 0=PyMem_Free / 1=Py_DECREF；单块超 1 MiB 立即推进 wr_seq，阻断 gh-132519 内存膨胀 49.6×"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Include/internal/pycore_qsbr.h、Objects/obmalloc.c；算例见 calc/14.py。"
+}

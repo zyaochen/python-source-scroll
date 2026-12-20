@@ -1,0 +1,31 @@
+{
+  "type": "spacetime",
+  "title": "Task 步进靠版本号驱动单槽缓存与 Token 跨界拦截",
+  "subtitle": "追踪 asyncio.Task 切入 Context、命中 var_cached 快路径及异步生成器延后 GC 触发 Token 校验失败的时序",
+  "badge": "运行时序",
+  "width": 1160,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "loop", "label": "Event Loop", "role": "PyThreadState", "tone": "slate", "icon": "clock"},
+    {"id": "task1", "label": "Task A", "role": "ctx_A (ver=10)", "tone": "blue", "icon": "bolt"},
+    {"id": "var", "label": "ContextVar", "role": "var_cached 单槽", "tone": "green", "icon": "server"},
+    {"id": "gc", "label": "GC / Task B", "role": "ctx_B (ver=11)", "tone": "red", "icon": "crash"}
+  ],
+  "messages": [
+    {"from": "loop", "to": "task1", "t1": 0.6, "t2": 1.6, "label": "_PyContext_Enter(ctx_A) -> ver=10", "tone": "blue"},
+    {"from": "task1", "to": "var", "t1": 1.9, "t2": 3.0, "label": "set(val) -> 写 HAMT + Token(ctx_A)", "tone": "green"},
+    {"from": "task1", "to": "var", "t1": 3.5, "t2": 4.6, "label": "get() 命中 tsid+tsver=10（O(1)）", "tone": "green"},
+    {"from": "task1", "to": "loop", "t1": 5.1, "t2": 6.1, "label": "_PyContext_Exit(ctx_A) + break 退生成器", "tone": "amber", "dashed": true},
+    {"from": "loop", "to": "gc", "t1": 6.5, "t2": 7.5, "label": "_PyContext_Enter(ctx_B) -> ver=11", "tone": "slate"},
+    {"from": "gc", "to": "var", "t1": 7.9, "t2": 9.2, "label": "aclose() -> reset(tok): ctx_B != ctx_A", "tone": "red"}
+  ],
+  "events": [
+    {"node": "var", "t": 4.6, "label": "绕过 HAMT", "tone": "green", "kind": "commit", "pos": "above"},
+    {"node": "gc", "t": 9.3, "label": "ValueError", "tone": "red", "kind": "crash", "pos": "below"}
+  ],
+  "callouts": [
+    {"node": "task1", "t": 3.0, "text": "Py_GIL_DISABLED 构建编译期移除 var_cached，get() 固定查 HAMT", "side": "top", "tone": "amber"},
+    {"node": "gc", "t": 7.6, "text": "CPython #118944 / OTel #2606：提前 break 未用 aclosing 致异上下文 reset", "side": "bottom", "tone": "red"}
+  ],
+  "note": "源码锚点：CPython 3.15.3 Python/context.c (PyContextVar_Get / PyContextVar_Reset) 与 Include/internal/pycore_context.h。"
+}

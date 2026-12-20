@@ -1,0 +1,62 @@
+{
+  "type": "log_tape",
+  "title": "tee 用 57 槽 512 B 链节换缓存对齐却埋下延迟释放",
+  "subtitle": "Modules/itertoolsmodule.c #define LINKCELLS 57 构造的 teedataobject 链节与分支滞后效应",
+  "badge": "缓冲剖面",
+  "width": 1240,
+  "panels": [
+    {
+      "label": "(a) 单个 teedataobject 链节布局：PyGC_Head(16) + 元数据(40) + values[57](456) = 512 B（8 条缓存行）",
+      "replicas": [
+        {
+          "label": "teedataobject",
+          "role": "512 B 块",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "GC+HEAD 32B", "state": "committed"},
+            {"idx": 2, "term": 32, "cmd": "it/cnt/run 16B", "state": "committed"},
+            {"idx": 3, "term": 48, "cmd": "nextlink 8B", "state": "committed"},
+            {"idx": 4, "term": 56, "cmd": "values[0..55]", "state": "conflict"},
+            {"idx": 5, "term": 504, "cmd": "values[56] 8B", "state": "normal"}
+          ]
+        }
+      ],
+      "callout": "即便快慢分支同步推进（lag=0），values[0..55] 仍被整个链节钉住直到第 57 槽读完；64 MiB CUDA 张量最多滞留 3.50 GiB（cpython#138765）"
+    },
+    {
+      "label": "(b) 分支滞后 L 放大链节与载荷留存：每多滞后 57 条新增 1 个 512 B 链节（256 B 记录算例，calc/09.py）",
+      "replicas": [
+        {
+          "label": "快分支 Head",
+          "role": "推进至 L=200k",
+          "icon": "bolt",
+          "tone": "green",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "Link #1 (57 槽)", "state": "conflict"},
+            {"idx": 2, "term": 57, "cmd": "Link #2 (57 槽)", "state": "conflict"},
+            {"idx": 3, "term": 114, "cmd": "...共 3,509 链节...", "state": "conflict"},
+            {"idx": 4, "term": 200000, "cmd": "Link #3509 (Head)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "慢分支 Tail",
+          "role": "停在索引 0",
+          "icon": "zzz",
+          "tone": "red",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "持有 Link #1 引用", "state": "conflict"},
+            {"idx": 2, "term": 57, "cmd": "链节元数据 1.71 MiB", "state": "ghost"},
+            {"idx": 3, "term": 114, "cmd": "钉住载荷 48.83 MiB", "state": "ghost"},
+            {"idx": 4, "term": 200000, "cmd": "合计 50.54 MiB", "state": "ghost"}
+          ]
+        }
+      ],
+      "callout": "慢分支只要未释放 Link #1，其后 3,508 个链节全部无法回收；若 L=1,000,000，仅链节就占 8.57 MiB，不如直接转 list"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Modules/itertoolsmodule.c:728-844；事故锚点：cpython#138765；算例见 calc/09.py。"
+}

@@ -1,0 +1,33 @@
+{
+  "type": "state_machine",
+  "title": "gi_frame_state 六态守住执行与无锁安全",
+  "subtitle": "Include/internal/pycore_frame.h 的 PyFrameState 枚举与 Objects/genobject.c 原子 CAS 跃迁",
+  "badge": "生命周期状态机",
+  "width": 1180,
+  "row_height": 176,
+  "states": [
+    {"id": "created", "label": "FRAME_CREATED (0)", "sub": "gi_state='GEN_CREATED'，仅收 None", "row": 0, "col": 0, "tone": "slate", "icon": "clock"},
+    {"id": "executing", "label": "FRAME_EXECUTING (4)", "sub": "gi_state='GEN_RUNNING'，重入抛 ValueError", "row": 0, "col": 1, "tone": "blue", "icon": "bolt"},
+    {"id": "cleared", "label": "FRAME_CLEARED (5)", "sub": "gi_state='GEN_CLOSED'，终态释放局部槽", "row": 0, "col": 2, "tone": "green", "icon": "server"},
+    {"id": "suspended", "label": "FRAME_SUSPENDED (1)", "sub": "YIELD_VALUE 0 挂起，可 send/throw/close", "row": 1, "col": 0, "tone": "amber", "icon": "zzz"},
+    {"id": "susp_yf", "label": "SUSPENDED_YIELD_FROM (2)", "sub": "YIELD_VALUE 1 委派中，栈顶-2 即 subiter", "row": 1, "col": 1, "tone": "teal", "icon": "zzz"},
+    {"id": "yf_locked", "label": "YIELD_FROM_LOCKED (3)", "sub": "无 GIL 下读 gi_yieldfrom 短暂锁态", "row": 1, "col": 2, "tone": "purple", "icon": "clock"}
+  ],
+  "transitions": [
+    {"from": "created", "to": "executing", "label": "next()/send(None)", "tone": "blue", "curve": -20},
+    {"from": "created", "to": "cleared", "label": "close() 直接清理", "tone": "green", "style": "dashed", "curve": -42},
+    {"from": "executing", "to": "suspended", "label": "YIELD_VALUE 0", "tone": "amber", "curve": -20},
+    {"from": "suspended", "to": "executing", "label": "send(v)/throw()/close()", "tone": "blue", "curve": 24},
+    {"from": "executing", "to": "susp_yf", "label": "YIELD_VALUE 1", "tone": "teal", "curve": -22},
+    {"from": "susp_yf", "to": "executing", "label": "SEND/throw/close", "tone": "blue", "curve": 22},
+    {"from": "susp_yf", "to": "yf_locked", "label": "FT 读 gi_yieldfrom", "tone": "purple", "style": "dashed", "curve": -18},
+    {"from": "yf_locked", "to": "susp_yf", "label": "读取完成 release", "tone": "purple", "style": "dashed", "curve": 18},
+    {"from": "executing", "to": "cleared", "label": "return / 未捕获异常 / 快关", "tone": "green", "curve": -20}
+  ],
+  "guards_title": "并发与生命周期不变量（Objects/genobject.c）",
+  "guards": [
+    "3.15 用 tstate->generator_return_kind（YIELD/RETURN）替代回读 gi_frame_state，消除无 GIL 竞态",
+    "FRAME_EXECUTING 期间任何线程调用 next/send/throw/close 必立抛 ValueError: generator already executing"
+  ],
+  "note": "源码锚点：CPython 3.15.3 pycore_frame.h:47-57 与 Objects/genobject.c:40-58、289-375、890-950。"
+}

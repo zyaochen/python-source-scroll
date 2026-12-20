@@ -1,0 +1,49 @@
+{
+  "type": "log_tape",
+  "title": "FutureObj 与 TaskObj 用内联槽与侵入式链表压低开销",
+  "subtitle": "LP64 标准构建下 Modules/_asynciomodule.c 内存剖面：免列表分配、延迟名称格式化与零节点分配注册",
+  "badge": "内存剖面",
+  "width": 1220,
+  "panels": [
+    {
+      "label": "(a) FutureObj（basicsize 112 B，含 GC 与托管预头共 144 B）：callback0 与 awaited_by 避开容器分配",
+      "replicas": [
+        {
+          "label": "FutureObj",
+          "role": "112 B C 结构",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "PyObject_HEAD (16B)", "state": "committed"},
+            {"idx": 2, "term": 16, "cmd": "loop/cb0/ctx0/cbs", "state": "committed"},
+            {"idx": 3, "term": 48, "cmd": "exc/tb/res/src_tb", "state": "committed"},
+            {"idx": 4, "term": 80, "cmd": "cancel/awaited_by", "state": "committed"},
+            {"idx": 5, "term": 104, "cmd": "state+flags+bits", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "99% 场景仅 1 个回调：fut_callback0/fut_context0 内联省去 list+tuple 共 120 B；10 万并发省 11.44 MiB"
+    },
+    {
+      "label": "(b) TaskObj（basicsize 168 B，总计 200 B）：续接 FutureObj_HEAD 并内嵌 llist_node 接入线程链表",
+      "replicas": [
+        {
+          "label": "TaskObj 扩展",
+          "role": "+56 B 字段",
+          "icon": "bolt",
+          "tone": "blue",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "FutureObj_HEAD", "state": "committed"},
+            {"idx": 2, "term": 112, "cmd": "num_cancels(4+4)", "state": "committed"},
+            {"idx": 3, "term": 120, "cmd": "waiter/coro/ctx", "state": "committed"},
+            {"idx": 4, "term": 152, "cmd": "llist_node(16B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "单挂起任务全套对象（Task+Coro+Future+Timer+Iter+Wrap）仅 760 B；10 万任务占 72.48 MiB，远低于线程栈"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Modules/_asynciomodule.c:32-75；LP64 算例见 calc/10.py。"
+}

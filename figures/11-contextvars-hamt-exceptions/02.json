@@ -1,0 +1,75 @@
+{
+  "type": "log_tape",
+  "title": "32 路 HAMT 用位图压缩与数组节点兼顾省内存与快查找",
+  "subtitle": "LP64 GIL 构建下 Python/hamt.c 三类节点与 PyHamtObject 字节布局（含 16 B PyGC_Head）",
+  "badge": "内存剖面",
+  "width": 1240,
+  "panels": [
+    {
+      "label": "(a) 稀疏层 BitmapNode（1–16 项，48 + 16k B）：32-bit 位图 + popcount 紧缩数组，k=16 时占 304 B",
+      "replicas": [
+        {
+          "label": "PyHamtObject",
+          "role": "56 B 树头",
+          "icon": "crown",
+          "tone": "blue",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "GC+ObjHead 32 B", "state": "committed"},
+            {"idx": 2, "term": 32, "cmd": "h_root * 8 B", "state": "committed"},
+            {"idx": 3, "term": 40, "cmd": "h_weakref 8 B", "state": "committed"},
+            {"idx": 4, "term": 48, "cmd": "h_count 8 B", "state": "committed"}
+          ]
+        },
+        {
+          "label": "BitmapNode",
+          "role": "k=4 占 112 B",
+          "icon": "server",
+          "tone": "green",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "GC+VarHead 40 B", "state": "committed"},
+            {"idx": 2, "term": 40, "cmd": "b_bitmap 8 B", "state": "committed"},
+            {"idx": 3, "term": 48, "cmd": "k1 / v1 16 B", "state": "committed"},
+            {"idx": 4, "term": 64, "cmd": "NULL/sub* 16 B", "state": "committed"},
+            {"idx": 5, "term": 80, "cmd": "... kN / vN", "state": "normal"}
+          ]
+        }
+      ],
+      "callout": "索引公式 idx = popcount(b_bitmap & (bit - 1))；当 b_array[2*idx] == NULL 时 b_array[2*idx+1] 指向下一层子节点"
+    },
+    {
+      "label": "(b) 稠密层 ArrayNode（>16 项晋升，固定 296 B）与冲突叶 CollisionNode（同 32-bit 哈希，48 + 16m B）",
+      "replicas": [
+        {
+          "label": "ArrayNode",
+          "role": "固定 296 B",
+          "icon": "bolt",
+          "tone": "amber",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "GC+ObjHead 32 B", "state": "committed"},
+            {"idx": 2, "term": 32, "cmd": "a_array[0..15] 128B", "state": "committed"},
+            {"idx": 3, "term": 160, "cmd": "a_array[16..31] 128B", "state": "committed"},
+            {"idx": 4, "term": 288, "cmd": "a_count 8 B", "state": "committed"}
+          ]
+        },
+        {
+          "label": "CollisionNode",
+          "role": "m=2 占 80 B",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "GC+VarHead 40 B", "state": "committed"},
+            {"idx": 2, "term": 40, "cmd": "c_hash 8 B", "state": "committed"},
+            {"idx": 3, "term": 48, "cmd": "k1 / v1 16 B", "state": "conflict"},
+            {"idx": 4, "term": 64, "cmd": "k2 / v2 16 B", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "BitmapNode 在第 17 项写入（n >= 16）时晋升为 296 B ArrayNode（比 16 项 Bitmap 304 B 更省）；删除降至 15 项自动降级"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Include/internal/pycore_structs.h 与 Python/hamt.c；字节算例见 calc/11.py。"
+}

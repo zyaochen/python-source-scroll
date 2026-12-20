@@ -1,0 +1,39 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "进程外自省借 AsyncioDebug 偏移表还原跨线程任务树",
+  "subtitle": "Python 3.14/3.15 无需在目标进程插桩：RemoteUnwinder 直读进程内存遍历每线程任务链表与 awaited_by",
+  "badge": "进程外自省",
+  "width": 1140,
+  "body_height": 470,
+  "nodes": [
+    {"id": "cli", "label": "asyncio ps/pstree", "tag": "RemoteUnwinder(pid)", "angle": -90, "tone": "blue", "icon": "crown"},
+    {"id": "sec", "label": "AsyncioDebug 节", "tag": "Py_AsyncioModuleDebugOffsets", "angle": -18, "tone": "purple", "icon": "bolt"},
+    {"id": "ts", "label": "PyThreadState", "tag": "asyncio_tasks_head", "angle": 54, "tone": "green", "icon": "server"},
+    {"id": "task", "label": "TaskObj 链表", "tag": "task_node + task_coro", "angle": 126, "tone": "amber", "icon": "clock"},
+    {"id": "edge", "label": "awaited_by 关系", "tag": "单指针或 set + 环检测", "angle": 198, "tone": "teal", "icon": "server"}
+  ],
+  "groups": [
+    {"label": "外部只读观测进程（零侵入）", "members": ["cli", "sec"], "tone": "blue"},
+    {"label": "目标 Python 进程内存拓扑", "members": ["ts", "task", "edge"], "tone": "green"}
+  ],
+  "edges": [
+    {"from": "cli", "to": "sec", "label": "定位 _Py_AsyncioDebug 偏移", "tone": "purple", "curve": -14},
+    {"from": "sec", "to": "ts", "label": "遍历全部线程与解释器链表头", "tone": "green", "curve": 14},
+    {"from": "ts", "to": "task", "label": "沿 llist_node 扫出活跃 Task", "tone": "amber", "curve": 16},
+    {"from": "task", "to": "edge", "label": "拼接 cr_await 帧栈与父子等待边", "tone": "teal", "curve": 16}
+  ],
+  "side_notes": [
+    {
+      "title": "为何改存 PyThreadState",
+      "text": "外部进程无法调用 Python 属性查找，将 asyncio_running_loop、asyncio_running_task 与 asyncio_tasks_head 固化在固定偏移后，兼容 uvloop 且支持无 GIL 多线程。",
+      "tone": "blue"
+    },
+    {
+      "title": "死锁环检测与 3.15 扩展",
+      "text": "Lib/asyncio/tools.py 用三色 DFS 捕获任务互等环（CycleFoundException）；Python 3.15 Tachyon dump --async-aware 复用同一偏移表。",
+      "tone": "teal"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Modules/_asynciomodule.c:101-143、Modules/_remote_debugging/asyncio.c、Lib/asyncio/tools.py。"
+}

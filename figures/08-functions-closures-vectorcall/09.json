@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "热路径调用、闭包与扩展签名的零分配工程选型",
+  "subtitle": "按调用频率、状态捕获形态与 C/元类边界逐层排查，避开热路径装箱、延迟绑定与单元断裂",
+  "badge": "工程选型树",
+  "width": 1180,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "是否在 C 扩展中暴露高频可调用接口（>10 万次/秒）？"},
+    {"id": "o_c", "kind": "recommend", "label": "METH_FASTCALL / METH_O / METH_NOARGS", "detail": "需要定义类上下文时加 METH_METHOD（PEP 573），免每调用 248 B 装箱", "tone": "green"},
+    {"id": "q2", "kind": "question", "label": "纯 Python 热路径：回调是否跨越循环或注册进长生命周期表？"},
+    {"id": "o_clos", "kind": "recommend", "label": "提取标量 + functools.partial 或默认参数快照", "detail": "先剥离大对象防 800 倍内存钉死，用 B023 拦截循环变量延迟绑定", "tone": "blue"},
+    {"id": "q3", "kind": "question", "label": "类体系是否使用自定义元类、类装饰器或热修改函数属性？"},
+    {"id": "o_meta", "kind": "recommend", "label": "透传 __classcell__ 且禁热改 __defaults__/__code__", "detail": "确保 type_new_set_classcell 填表、保留 func_version 有效态与 LOAD_SUPER_ATTR", "tone": "teal"},
+    {"id": "o_py", "kind": "recommend", "label": "直调 obj.m() 与 super().m()，默认参数用 None 哨兵", "detail": "稳定命中 LOAD_ATTR_METHOD / CALL_PY_EXACT_ARGS / LOAD_SUPER_ATTR_METHOD 零分配快路", "tone": "green"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：exec() 校验外部 def 或热改函数 __defaults__", "detail": "def 定义期即求值默认参数引发 RCE（CVE-2025-3248）；热改属性触发 STW 并永久失特化", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_c", "label": "是（C/Rust 扩展）", "tone": "green"},
+    {"from": "q1", "to": "q2", "label": "否（纯 Python）", "tone": "blue"},
+    {"from": "q2", "to": "o_clos", "label": "是（闭包/回调）", "tone": "blue"},
+    {"from": "q2", "to": "q3", "label": "否（常规方法调用）", "tone": "teal"},
+    {"from": "q3", "to": "o_meta", "label": "是（元类/动态改写）", "tone": "teal"},
+    {"from": "q3", "to": "o_py", "label": "否（标准类与函数）", "tone": "green"},
+    {"from": "o_meta", "to": "warn", "label": "安全与性能红线", "tone": "red"}
+  ],
+  "note": "依据 CPython 3.15.3 调用机制、PEP 573/590/659 及第 5 章三起公开事故总结。"
+}

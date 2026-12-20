@@ -1,0 +1,62 @@
+{
+  "type": "evolution_chain",
+  "title": "迭代与生成器经六代 PEP 走向零分配与内联帧",
+  "subtitle": "从 Python 2.2 统一迭代协议到 3.15 虚拟迭代器与无锁状态机，每次迭代都在压缩堆分配与调用栈成本",
+  "badge": "演进链",
+  "width": 1200,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "2.2–2.5",
+      "title": "协议与双向生成器",
+      "problem": "旧式 __getitem__ 索引遍历无法表达无限流，函数返回后局部变量即刻销毁",
+      "breakthrough": "PEP 234/255/289/342 确立 __iter__/__next__、yield 与 send/throw/close",
+      "new_pain": "嵌套委派需手写转发循环，且裸 next() 抛出的 StopIteration 会静默截断外层流",
+      "tone": "slate"
+    },
+    {
+      "era": "3.3–3.7",
+      "title": "yield from 与 PEP 479",
+      "problem": "多层生成器手动转发 send/throw/close 繁琐易错，意外 StopIteration 极难定位",
+      "breakthrough": "PEP 380 引入 yield from 与 StopIteration.value；PEP 479 强制转 RuntimeError",
+      "new_pain": "每次调用生成器仍需两次堆分配（PyGenObject + PyFrameObject）与 C 栈递归",
+      "tone": "amber"
+    },
+    {
+      "era": "3.11–3.13",
+      "title": "内嵌帧与快路径关闭",
+      "problem": "生成器切换频繁压入 C 栈帧，未捕获异常的无清理生成器 close() 仍需构造 GeneratorExit",
+      "breakthrough": "PyGenObject 内嵌 _PyInterpreterFrame、SEND_GEN/FOR_ITER_GEN 内联分派与深度 1 快关",
+      "new_pain": "常规 for 遍历 list/tuple 仍为每轮循环堆分配 48 B 迭代器对象，且无 GIL 下读态竞态",
+      "tone": "teal"
+    },
+    {
+      "era": "3.14–3.15",
+      "title": "虚拟迭代与无锁安全",
+      "problem": "短循环创建大量 48 B 迭代器制造 GC 抖动，Free-Threading 下并发迭代易崩溃",
+      "breakthrough": "3.14 PyIter_NextItem；3.15 _tp_iteritem 零分配虚拟迭代、gi_state、PEP 798 与并发包装",
+      "new_pain": "itertools.tee 57 槽链节延迟释放与跨线程非同步调用仍需应用层显式治理",
+      "tone": "blue"
+    }
+  ],
+  "branches": [
+    {
+      "title": "生成器状态机路线（PyGenObject）",
+      "detail": "168 B + 8*slots 单块内嵌帧 + SEND_GEN 零 C 栈递归，支撑协程与流式管线",
+      "tone": "blue"
+    },
+    {
+      "title": "C 级与虚拟迭代路线（_tp_iteritem / itertools）",
+      "detail": "list/tuple/str/bytes 零堆分配迭代，itertools 48–88 B 纯 C 状态机绕开字节码往返",
+      "tone": "green"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "核心判断",
+      "text": "CPython 3.15 把迭代器压到零堆分配、把生成器压到单块内嵌帧，真正决定线上生死的已转向生命周期关闭与缓冲滞后。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：CPython 3.15.3 源码与 PEP 234 / 255 / 289 / 342 / 380 / 479 / 798。"
+}
