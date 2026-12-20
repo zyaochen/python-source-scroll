@@ -1,0 +1,29 @@
+{
+  "type": "spacetime",
+  "title": "5 ms 超时抢占与强制换手防止单线程独占 GIL",
+  "subtitle": "Python/ceval_gil.c 用 gil->cond 5000 µs 超时置位请求，再用 switch_cond 迫使旧持有者让出",
+  "badge": "抢占时序",
+  "width": 1120,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "ta", "label": "Thread A", "role": "CPU 字节码循环", "tone": "blue", "icon": "bolt"},
+    {"id": "gil", "label": "_gil_runtime_state", "role": "locked / last_holder", "tone": "amber", "icon": "clock"},
+    {"id": "tb", "label": "Thread B", "role": "等待 take_gil()", "tone": "green", "icon": "server"}
+  ],
+  "events": [
+    {"node": "tb", "t": 1.2, "t2": 4.0, "kind": "gc_pause", "label": "COND_TIMED_WAIT 5000 µs", "pos": "above", "tone": "amber"},
+    {"node": "ta", "t": 5.0, "kind": "dot", "label": "_CHECK_PERIODIC 命中", "tone": "blue"},
+    {"node": "ta", "t": 6.4, "t2": 8.2, "kind": "gc_pause", "label": "等 switch_cond 换手", "pos": "above", "tone": "slate"},
+    {"node": "tb", "t": 8.8, "kind": "dot", "label": "持有 GIL 并执行", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "tb", "to": "ta", "t1": 4.1, "t2": 4.8, "label": "置位 _PY_GIL_DROP_REQUEST_BIT", "mono": true, "tone": "red"},
+    {"from": "ta", "to": "gil", "t1": 5.3, "t2": 6.1, "label": "drop_gil(): locked=0 + COND_SIGNAL", "mono": true, "tone": "blue"},
+    {"from": "gil", "to": "tb", "t1": 6.3, "t2": 7.1, "label": "唤醒 take_gil(): locked=1", "mono": true, "tone": "green"},
+    {"from": "tb", "to": "ta", "t1": 7.4, "t2": 8.2, "label": "改写 last_holder + switch_cond", "mono": true, "tone": "green"}
+  ],
+  "callouts": [
+    {"node": "gil", "t": 7.0, "text": "FORCE_SWITCHING 保证 Thread A 必须看到 last_holder != A 才返回，避免同一核立即抢回 GIL。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "源码锚点：CPython 3.15.3 Python/ceval_gil.c（DEFAULT_INTERVAL = 5000，FORCE_SWITCHING 默认启用）。"
+}

@@ -1,0 +1,61 @@
+{
+  "type": "matrix_diff",
+  "title": "四类 Python 并发模型在内存、隔离与多核上的取舍",
+  "subtitle": "16 路并发且共享 256 MiB 只读表时的内存算例（calc/13.py）与工程边界对照",
+  "badge": "并发对照",
+  "width": 1180,
+  "name_col_width": 196,
+  "name_col_title": "并发模型",
+  "columns": ["多核 CPU 并行", "16 路估算 RSS", "数据共享机制", "扩展兼容与崩溃域"],
+  "rows": [
+    {
+      "name": "threading (标准 GIL)",
+      "subtitle": "单解释器单锁",
+      "badge": "I/O 主力",
+      "tone": "amber",
+      "cells": [
+        "纯 Python 限 1 核；仅释放 GIL 的 C 扩展可并行",
+        "约 606 MiB（单堆共享，无 FT 头扩张）",
+        "全堆零拷贝直享，需锁防竞态",
+        "100% 兼容现有扩展；共享进程崩溃域"
+      ]
+    },
+    {
+      "name": "Free-Threading (3.15t)",
+      "subtitle": "PEP 703 / 779",
+      "badge": "共享堆多核",
+      "tone": "blue",
+      "cells": [
+        "真多核并行；8 核净加速可达 6.5x（含 8% 单核税）",
+        "约 715.1 MiB（+18% 堆开销，较 spawn 省 85.4%）",
+        "全堆零拷贝直享，靠偏向计数与临界区护航",
+        "须 Py_MOD_GIL_NOT_USED 或 abi3t；共享崩溃域"
+      ]
+    },
+    {
+      "name": "Subinterpreters",
+      "subtitle": "PEP 684 / 734",
+      "badge": "CSP 隔离",
+      "tone": "green",
+      "cells": [
+        "每解释器独立 _gil，支持真多核并行",
+        "约 846.0 MiB（较 spawn 省 82.7%）",
+        "默认隔离；Queue / XIData + memoryview 传大块",
+        "须 Py_MOD_PER_INTERPRETER_GIL_SUPPORTED；共享崩溃域"
+      ]
+    },
+    {
+      "name": "multiprocessing",
+      "subtitle": "forkserver / spawn",
+      "badge": "强崩溃隔离",
+      "tone": "slate",
+      "cells": [
+        "OS 进程级真多核并行，无单线程税",
+        "约 4896.0 MiB（4.78 GiB，对象图各自复制）",
+        "pickle 序列化或 shared_memory 共享内存段",
+        "兼容绝大多数扩展；独立进程崩溃域最稳"
+      ]
+    }
+  ],
+  "note": "16 路 RSS 口径见 calc/13.py：基础运行时 30 MiB + 只读表 256 MiB + 单路工作堆 20 MiB。"
+}

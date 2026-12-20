@@ -1,0 +1,62 @@
+{
+  "type": "evolution_chain",
+  "title": "CPython 并发从全局锁走向无锁与隔离的三代演进",
+  "subtitle": "每一次破局都缓解了上一代的并发瓶颈，也引入了新的内存、ABI 或迁移代价",
+  "badge": "演进链",
+  "width": 1160,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "1.x–3.1",
+      "title": "100-tick 经典 GIL",
+      "problem": "多线程修改引用计数需保护对象图，且避免锁粒度拖慢单线程",
+      "breakthrough": "单全局锁 + 每 100 次字节码 tick 尝试释放，单线程实现极简",
+      "new_pain": "多核下 OS 调度反复唤醒争锁，CPU 线程甚至比单线程慢 2 倍",
+      "tone": "slate"
+    },
+    {
+      "era": "3.2–3.11",
+      "title": "5 ms 条件变量新 GIL",
+      "problem": "tick 计数与耗时脱节，多核盲目抢锁导致严重系统调用抖动",
+      "breakthrough": "改用 5000 µs 超时条件变量 + FORCE_SWITCHING 强制换手",
+      "new_pain": "单进程仍只能占满 1 核，且混合负载下易现 I/O 护航效应",
+      "tone": "amber"
+    },
+    {
+      "era": "3.12–3.14",
+      "title": "每解释器独立 GIL",
+      "problem": "多进程内存复制重，而单 GIL 又无法在同进程利用多核",
+      "breakthrough": "PEP 684 拆出 _gil + PEP 734 提供 concurrent.interpreters",
+      "new_pain": "默认不共享可变对象，第三方扩展须声明多解释器支持",
+      "tone": "teal"
+    },
+    {
+      "era": "3.13–3.15",
+      "title": "可选无 GIL 与 abi3t",
+      "problem": "共享内存多线程仍受限于全局锁，难以替代多进程数据管线",
+      "breakthrough": "PEP 703/779 落地偏向计数与临界区，PEP 803 引入 abi3t",
+      "new_pain": "单线程慢 5–10%、内存增 15–20%，旧扩展易悄悄重开 GIL",
+      "tone": "blue"
+    }
+  ],
+  "branches": [
+    {
+      "title": "Free-Threading 路线（3.15t）",
+      "detail": "同堆共享对象与多线程真并行，依赖 Py_MOD_GIL_NOT_USED 与 abi3t 生态适配",
+      "tone": "blue"
+    },
+    {
+      "title": "Subinterpreter 路线（PEP 734）",
+      "detail": "进程内类进程隔离 + 每解释器独立 GIL，借助 memoryview 零拷贝共享大缓冲",
+      "tone": "green"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "核心判断",
+      "text": "CPython 3.15 并未一刀切取消 GIL，而是给出 Free-Threading 与子解释器两条并行的多核路径。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：CPython 3.15.3 源码与 PEP 684 / 703 / 734 / 779 / 803。"
+}

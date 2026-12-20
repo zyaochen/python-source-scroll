@@ -1,0 +1,26 @@
+{
+  "type": "state_machine",
+  "title": "未声明无锁扩展会触发 STW 并永久重开 GIL",
+  "subtitle": "Python/ceval_gil.c 与 Python/import.c 维护 gil->enabled 三态机，任一旧扩展导入即不可逆退化",
+  "badge": "回退状态机",
+  "width": 1120,
+  "row_height": 176,
+  "states": [
+    {"id": "disabled", "label": "enabled == 0", "sub": "Free-Threading 真并行", "row": 0, "col": 0, "tone": "green", "icon": "bolt"},
+    {"id": "transient", "label": "enabled == 1..k", "sub": "STW 后临时持 GIL 初始化扩展", "row": 0, "col": 1, "tone": "amber", "icon": "clock"},
+    {"id": "permanent", "label": "enabled == INT_MAX", "sub": "发 RuntimeWarning 并永久开回 GIL", "row": 1, "col": 1, "tone": "red", "icon": "crash"},
+    {"id": "forced", "label": "PYTHON_GIL=0 强制关", "sub": "enable_gil == _PyConfig_GIL_DISABLE", "row": 1, "col": 0, "tone": "blue", "icon": "server"}
+  ],
+  "transitions": [
+    {"from": "disabled", "to": "transient", "label": "import C 扩展 -> EnableGILTransient", "tone": "amber", "curve": -26},
+    {"from": "transient", "to": "disabled", "label": "声明 Py_MOD_GIL_NOT_USED", "tone": "green", "curve": -26},
+    {"from": "transient", "to": "permanent", "label": "未声明 -> EnableGILPermanent", "tone": "red", "curve": 24},
+    {"from": "disabled", "to": "forced", "label": "-X gil=0 跳过动态回退", "tone": "blue", "style": "dashed", "curve": 22}
+  ],
+  "guards_title": "运行时不变量（Python/ceval_gil.c）",
+  "guards": [
+    "从 0 切到 1 必先调用 _PyEval_StopTheWorldAll() 挂起全部线程，确保附着态语义一致",
+    "一旦写入 INT_MAX，后续 _PyEval_DisableGIL() 直接返回 0，进程生命周期内永不再关闭 GIL"
+  ],
+  "note": "源码锚点：CPython 3.15.3 Python/ceval_gil.c:1080-1192 与 Python/import.c:1660-1706。"
+}

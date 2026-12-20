@@ -1,0 +1,74 @@
+{
+  "type": "log_tape",
+  "title": "无 GIL 构建使对象头从 16 B 翻倍至 32 B",
+  "subtitle": "LP64 架构下 Include/object.h 的字节布局对比：新增线程归属、每对象锁与双段引用计数",
+  "badge": "内存剖面",
+  "width": 1140,
+  "panels": [
+    {
+      "label": "(a) 标准 GIL 构建（!Py_GIL_DISABLED）：PyObject 头部仅 16 B（float 共 24 B）",
+      "replicas": [
+        {
+          "label": "PyObject",
+          "role": "16 B 头",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "ob_refcnt_full (8 B)", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "ob_type * (8 B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "PyFloat",
+          "role": "24 B 总计",
+          "icon": "server",
+          "tone": "slate",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "ob_refcnt_full (8 B)", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "ob_type * (8 B)", "state": "committed"},
+            {"idx": 3, "term": 16, "cmd": "ob_fval double (8 B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "1,000 万个 float 对象在标准构建下占 228.88 MiB，靠全局锁免去每对象互斥锁与线程归属字段"
+    },
+    {
+      "label": "(b) Free-Threaded 构建（Py_GIL_DISABLED）：PyObject 头部扩至 32 B（float 共 40 B，+66.7%）",
+      "replicas": [
+        {
+          "label": "PyObject",
+          "role": "32 B 头",
+          "icon": "bolt",
+          "tone": "blue",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "ob_tid (8 B)", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "flags+mutex+gc (4 B)", "state": "committed"},
+            {"idx": 3, "term": 12, "cmd": "ob_ref_local (4 B)", "state": "committed"},
+            {"idx": 4, "term": 16, "cmd": "ob_ref_shared (8 B)", "state": "committed"},
+            {"idx": 5, "term": 24, "cmd": "ob_type * (8 B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "PyFloat",
+          "role": "40 B 总计",
+          "icon": "bolt",
+          "tone": "blue",
+          "commit_idx": 6,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "ob_tid (8 B)", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "flags+mutex+gc (4 B)", "state": "committed"},
+            {"idx": 3, "term": 12, "cmd": "ob_ref_local (4 B)", "state": "committed"},
+            {"idx": 4, "term": 16, "cmd": "ob_ref_shared (8 B)", "state": "committed"},
+            {"idx": 5, "term": 24, "cmd": "ob_type * (8 B)", "state": "committed"},
+            {"idx": 6, "term": 32, "cmd": "ob_fval (8 B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "每对象多出 16 B：1,000 万个对象额外增 152.59 MiB；96 B 混合堆约 +16.67%，贴合 PEP 779 的 15–20%"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Include/object.h 与 Include/cpython/pylock.h（PyMutex 占 1 B）；算例见 calc/13.py。"
+}

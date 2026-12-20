@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "多核 Python 并发先判负载与扩展再选执行模型",
+  "subtitle": "按计算瓶颈位置、共享内存需求与扩展就绪度逐层分流，避开静默回退与内存爆炸",
+  "badge": "选型树",
+  "width": 1160,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "瓶颈是否在网络 / 磁盘 I/O 或释放 GIL 的 C/Rust 库？"},
+    {"id": "o_io", "kind": "recommend", "label": "asyncio 或标准 threading 线程池", "detail": "零单核税与 100% 扩展兼容；用 Py_BEGIN_ALLOW_THREADS 释放多核", "tone": "green"},
+    {"id": "q2", "kind": "question", "label": "纯 Python CPU 密集：是否强依赖同堆可变对象共享且扩展全支持无 GIL？"},
+    {"id": "o_ft", "kind": "recommend", "label": "Free-Threading（python3.15t）", "detail": "共享对象图真多核并行，启动自检 sys._is_gil_enabled() == False", "tone": "blue"},
+    {"id": "q3", "kind": "question", "label": "任务是否可拆为消息传递且依赖扩展声明了多解释器支持？"},
+    {"id": "o_sub", "kind": "recommend", "label": "InterpreterPoolExecutor（PEP 734）", "detail": "类进程隔离 + 远低于 spawn 的内存占用，memoryview 传大缓冲", "tone": "teal"},
+    {"id": "o_mp", "kind": "recommend", "label": "multiprocessing（forkserver / spawn）", "detail": "绕开老旧 C 扩展限制并提供 OS 进程级崩溃隔离", "tone": "amber"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：在 3.15t 直接上线却不校验 GIL 回退", "detail": "导入任一未标注扩展即触发 INT_MAX 永久重开 GIL，同时白交 8% CPU 与 18% 内存税", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_io", "label": "是（I/O 或已放锁）", "tone": "green"},
+    {"from": "q1", "to": "q2", "label": "否（GIL 争用）", "tone": "blue"},
+    {"from": "q2", "to": "o_ft", "label": "是（已全适配）", "tone": "blue"},
+    {"from": "q2", "to": "q3", "label": "否（需隔离或未全适配）", "tone": "teal"},
+    {"from": "q3", "to": "o_sub", "label": "是", "tone": "teal"},
+    {"from": "q3", "to": "o_mp", "label": "否（需崩溃隔离/老扩展）", "tone": "amber"},
+    {"from": "o_ft", "to": "warn", "label": "上线红线", "tone": "red"}
+  ],
+  "note": "依据 CPython 3.15.3 机制与 PEP 703 / 734 / 779 / 803 工程落地边界。"
+}

@@ -1,0 +1,38 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "子解释器隔离独立状态并仅经由 XIData 共享数据",
+  "subtitle": "同进程 PyRuntimeState 内并存多把 _gil，各解释器独享 sys.modules 与分配器，仅跨界通道交换受控数据",
+  "badge": "隔离边界",
+  "width": 1120,
+  "body_height": 470,
+  "nodes": [
+    {"id": "main", "label": "Main Interp", "tag": "自有 _gil #0", "angle": -90, "tone": "blue", "icon": "crown"},
+    {"id": "sub1", "label": "Sub-Interp 1", "tag": "自有 _gil #1", "angle": -18, "tone": "green", "icon": "server"},
+    {"id": "sub2", "label": "Sub-Interp 2", "tag": "自有 _gil #2", "angle": 54, "tone": "green", "icon": "server"},
+    {"id": "xid", "label": "XIData / Queue", "tag": "受控共享通道", "angle": 126, "tone": "purple", "icon": "bolt"},
+    {"id": "rt", "label": "PyRuntimeState", "tag": "永生对象与进程堆", "angle": 198, "tone": "amber", "icon": "clock"}
+  ],
+  "groups": [
+    {"label": "独立解释器并行域（own_gil=1）", "members": ["main", "sub1", "sub2"], "tone": "green"},
+    {"label": "跨解释器受控共享层", "members": ["xid", "rt"], "tone": "purple"}
+  ],
+  "edges": [
+    {"from": "main", "to": "xid", "label": "bytes / memoryview", "tone": "blue", "curve": -14},
+    {"from": "xid", "to": "sub1", "label": "_PyXIData_t 零拷贝", "tone": "green", "curve": 18},
+    {"from": "xid", "to": "sub2", "label": "Queue / pickle 兜底", "tone": "amber", "dashed": true, "curve": 14}
+  ],
+  "side_notes": [
+    {
+      "title": "隔离边界",
+      "text": "每个子解释器持有独立 _gil、sys.modules、builtins 与 obmalloc；仅注册类型（None/int/bool/float/str/bytes/tuple/memoryview）直接直传，其余可变对象默认隔离。",
+      "tone": "purple"
+    },
+    {
+      "title": "共享底线",
+      "text": "全部解释器共享同一 OS 地址空间、信号处理（仅主线程）与崩溃域：任一 C 扩展段错误仍会拖垮整进程。",
+      "tone": "amber"
+    }
+  ],
+  "note": "源码锚点：CPython 3.15.3 Include/cpython/pylifecycle.h 与 Python/crossinterp_data_lookup.h。"
+}

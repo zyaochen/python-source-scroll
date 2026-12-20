@@ -1,0 +1,42 @@
+{
+  "type": "evolution_chain",
+  "title": "剥离 GIL 后三类隐蔽瓶颈浮出并被逐层拆解",
+  "subtitle": "以 numpy/numpy#30494（2025–2026）为例：去锁后全局锁、共享计数与系统分配器争用逐一现形",
+  "badge": "故障拆解",
+  "width": 1160,
+  "cols": 3,
+  "steps": [
+    {
+      "era": "第 1 层",
+      "title": "tracemalloc 与分派缓存锁",
+      "problem": "多线程跑 ufunc 竟慢于多进程（3.15t 上 6.68 s vs 4.86 s）",
+      "breakthrough": "CPython #143065 改 tracemalloc 未启用快路径无锁 + NumPy 无锁晋升缓存",
+      "new_pain": "核心数增至 10–32 核后，多线程仍明显落后于多进程",
+      "tone": "red"
+    },
+    {
+      "era": "第 2 层",
+      "title": "全局对象引用计数乒乓",
+      "problem": "PyDataMem_DefaultHandler 等全局 PyCapsule 在多核间高频原子增减",
+      "breakthrough": "将共享全局句柄标记为永生对象，消除跨核 L1/L2 缓存行失效风暴",
+      "new_pain": "高频小数组创建/释放仍撞在系统 malloc/free 全局锁上",
+      "tone": "amber"
+    },
+    {
+      "era": "第 3 层",
+      "title": "系统 raw 分配器序列化",
+      "problem": "NumPy 直调系统 malloc/free，在 macOS/多核 Linux 上并发分配锁死",
+      "breakthrough": "CPython #144916 在无 GIL 构建将 PyMem_Raw 切至 mimalloc 线程本地段",
+      "new_pain": "扩展须统一改走 CPython raw API 才能吃到线程本地免锁分配",
+      "tone": "green"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "去锁铁证",
+      "text": "GIL 曾掩盖了下游扩展与运行时的全部细粒度争用；迁往 3.15t 后必须用 samply / perf 逐层剥洋葱。",
+      "tone": "blue"
+    }
+  ],
+  "note": "一手来源：numpy/numpy#30494、python/cpython#143057（PR #143065）与 #144914（PR #144916）。"
+}

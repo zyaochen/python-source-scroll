@@ -1,0 +1,30 @@
+{
+  "type": "spacetime",
+  "title": "I/O 线程唤醒撞上 CPU 线程引发护航延迟",
+  "subtitle": "I/O 线程在系统调用前主动让出 GIL，返回后却须在 gil->cond 后排过整段 5 ms 时间片",
+  "badge": "护航效应",
+  "width": 1120,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "io", "label": "I/O Worker", "role": "处理短请求 recv/send", "tone": "green", "icon": "server"},
+    {"id": "gil", "label": "GIL 状态", "role": "interval = 5 ms", "tone": "amber", "icon": "clock"},
+    {"id": "cpu", "label": "CPU Thread", "role": "长计算 / 日志序列化", "tone": "red", "icon": "bolt"}
+  ],
+  "events": [
+    {"node": "io", "t": 1.6, "t2": 2.6, "kind": "gc_pause", "label": "recv() 0.2 ms 完成", "pos": "above", "tone": "teal"},
+    {"node": "cpu", "t": 2.8, "t2": 6.8, "kind": "gc_pause", "label": "满打 5 ms 字节码突发", "pos": "above", "tone": "red"},
+    {"node": "io", "t": 3.0, "t2": 7.4, "kind": "gc_pause", "label": "护航排队等待 >= 5 ms", "pos": "above", "tone": "red"},
+    {"node": "io", "t": 8.6, "kind": "dot", "label": "重获 GIL，单次多耗 5–40 ms", "tone": "amber"}
+  ],
+  "messages": [
+    {"from": "io", "to": "gil", "t1": 0.8, "t2": 1.5, "label": "Py_BEGIN_ALLOW_THREADS", "mono": true, "tone": "green"},
+    {"from": "gil", "to": "cpu", "t1": 1.6, "t2": 2.1, "label": "立即接管 GIL", "tone": "red"},
+    {"from": "io", "to": "gil", "t1": 2.8, "t2": 3.5, "label": "Py_END_ALLOW_THREADS 阻塞", "mono": true, "tone": "amber"},
+    {"from": "cpu", "to": "gil", "t1": 6.9, "t2": 7.6, "label": "超时请求后才 drop_gil", "mono": true, "tone": "red"},
+    {"from": "gil", "to": "io", "t1": 7.8, "t2": 8.5, "label": "最终唤醒 I/O 线程", "tone": "green"}
+  ],
+  "callouts": [
+    {"node": "cpu", "t": 8.0, "text": "若后台有 8 个 CPU 线程轮转，单次 I/O 唤醒最坏排队 40 ms；3 次读写可放大至 120 ms。", "side": "bottom", "tone": "red"}
+  ],
+  "note": "计算口径见 calc/13.py：DEFAULT_INTERVAL = 5 ms，k=8 线程每轮 40 ms，3 次重入最坏 120 ms。"
+}
