@@ -347,7 +347,7 @@ int PyDescr_IsData(PyObject *ob) {
 
 ![4 属性实例在普通类、物化字典与 slots 间差出百字节](assets/01-pyobject-type-descriptor/fig-07.svg)
 
-四条量化判断值得沉淀为设计口径：
+四条量化判断可直接用作设计口径：
 
 1. **内联值已砍掉历史一半浪费，但 `__slots__` 仍保有 25.9%–45.5% 净省**：1,000 万个 4 属性实例从 991.8 MiB 压至 610.4 MiB，单进程立省 381.4 MiB，且省去预头与内联元数据初始化使实例化略快约 10%–15%；单次属性读取则因双方均被 PEP 659 特化而基本持平。
 2. **最隐蔽的膨胀来自 `__dict__` 物化与 combined dict 退化**：热路径一旦调用 `vars(obj)`，4 属性对象立刻涨到 168 B（1,000 万实例 1,602.2 MiB）并向循环 GC 多塞入 1,000 万个待扫描字典；动态键突破 `SHARED_KEYS_MAX_SIZE = 30` 后，8 属性对象膨胀至 416 B（3,967.3 MiB），`__slots__` 省幅达 76.9%–82.4%。
@@ -385,7 +385,7 @@ int PyDescr_IsData(PyObject *ob) {
 - **时间与组织**：2013 年 11 月由 Oyster.com 工程师 Ben Hoyt 公开复盘《Saving 9 GB of RAM with Python `__slots__`》（归档于 `benhoyt.com`）[[25]](https://benhoyt.com/writings/save-ram-with-python-slots/)。
 - **线上现象**：Oyster.com 的 4 个 6 GB Python Web 进程将海量静态内容缓存在进程内字典中，其中三属性 `Image` 类（`id`、`caption`、`url`）常驻约 100 万个实例，长期推高 RSS[[25]](https://benhoyt.com/writings/save-ram-with-python-slots/)。
 - **根因与修复**：当时运行时无内联值数组，100 万个 `Image` 各自携带一张独立 `__dict__` 重复存相同键名与空槽。团队仅加一行 `__slots__ = ['id', 'caption', 'url']`，4 个 6 GB 进程各省超 2 GB、合计释放超 9 GB RAM[[25]](https://benhoyt.com/writings/save-ram-with-python-slots/)。Ben Hoyt 同时提醒仅对数千至百万级实例的小类使用 `__slots__`，避免过早优化。
-- **CPython 3.15.3 与 2026 生态再校准**：用 `calc/01.py` 复算同规格 100 万个 3 属性对象，在 PEP 412 共享键表[[19]](https://peps.python.org/pep-0412/) 与 3.13/3.14 内联值加持下，普通类壳已压至 96 B（91.6 MiB），`__slots__` 为 56 B（53.4 MiB），净省 38.1 MiB（41.7%）；但若发生 `__dict__` 物化（160 B）或退化为 combined dict（280 B），单进程差额立即反弹至 99.2 MiB（65.0%）或 213.6 MiB（80.0%）。2026 年 3 月 Pydantic 官方工程复盘进一步印证了现代对象治理的侧重点[[30]](https://pydantic.dev/articles/pydantic-bitset-performance)：Victorien Plot 发现模型内存大头不在 PEP 412 而在每实例持有的 `model_fields_set` 集合（测试负载占约 800 MB）；底层改为 Rust `u8`/`u16`/`fixedbitset` 位图后内存最多省 55%、多字段模型校验速度亦显著提升，但因对外通过 `@property` 暴露为 `set[str]`，仍需严守既有描述符兼容契约[[30]](https://pydantic.dev/articles/pydantic-bitset-performance)。
+- **CPython 3.15.3 与 2026 生态再校准**：用 `calc/01.py` 复算同规格 100 万个 3 属性对象，在 PEP 412 共享键表[[19]](https://peps.python.org/pep-0412/) 与 3.13/3.14 内联值加持下，普通类壳已压至 96 B（91.6 MiB），`__slots__` 为 56 B（53.4 MiB），净省 38.1 MiB（41.7%）；但若发生 `__dict__` 物化（160 B）或退化为 combined dict（280 B），单进程差额立即反弹至 99.2 MiB（65.0%）或 213.6 MiB（80.0%）。2026 年 3 月 Pydantic 官方工程复盘进一步印证了现代对象治理的侧重点[[30]](https://pydantic.dev/articles/pydantic-bitset-performance)：Victorien Plot 发现模型内存大头不在 PEP 412 而在每实例持有的 `model_fields_set` 集合（测试负载占约 800 MB）；底层改为 Rust `u8`/`u16`/`fixedbitset` 位图后内存最多省 55%、多字段模型校验开销同步下降，但因对外通过 `@property` 暴露为 `set[str]`，仍需严守既有描述符兼容契约[[30]](https://pydantic.dev/articles/pydantic-bitset-performance)。
 
 ### 5.2 【公开事故】CPython `functools.cached_property` 类级全局锁争用与 Python 3.12 数据描述符回归（2021–2023 年）
 

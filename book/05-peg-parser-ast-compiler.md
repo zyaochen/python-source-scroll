@@ -47,7 +47,7 @@ PEG 与上下文无关文法（CFG）的核心分水岭在于有序选择算子 
 
 朴素递归下降实现 PEG 面临两道障碍：无限前瞻叠加回溯最坏退化为指数时间 $`O(2^n)`$；遇左递归产生式（如 `sum: sum '+' term | term`）则会零消耗无限自调用直至爆栈。Bryan Ford 的 Packrat 解析通过缓存每个（规则，token 位置）的匹配结果将时间压回线性 $`O(n)`$[[21]](https://bford.info/pub/lang/packrat-icfp02/)；Sérgio Medeiros、Fabio Mascarenhas 与 Roberto Ierusalimschy 的研究及 Warth 等人的种子增长法表明，复用该记忆化表即可在 PEG 中干净支持直接、间接及隐藏左递归[[1]](https://github.com/python/cpython/blob/v3.15.3/InternalDocs/parser.md)[[22]](https://arxiv.org/abs/1207.0443)。
 
-但全量 Packrat 在 C 热路径上代价过高：简单规则查链表缓存往往比直接重算更慢，且会推高内存。核查 CPython 3.15.3 的 `Grammar/python.gram` 与生成的 39,699 行 `Parser/parser.c`，CPython 采用精准的"选择性记忆化"策略[[3]](https://github.com/python/cpython/blob/v3.15.3/Grammar/python.gram)[[6]](https://github.com/python/cpython/blob/v3.15.3/Parser/parser.c)：
+但全量 Packrat 在 C 热路径上代价过高：简单规则查链表缓存往往比直接重算更慢，且会推高内存。核查 CPython 3.15.3 的 `Grammar/python.gram` 与生成的 39,699 行 `Parser/parser.c`，CPython 采用精准的「选择性记忆化」策略[[3]](https://github.com/python/cpython/blob/v3.15.3/Grammar/python.gram)[[6]](https://github.com/python/cpython/blob/v3.15.3/Parser/parser.c)：
 
 - 全文法共 278 条规则，含 69 条仅出错时启用的 `invalid_*` 规则；
 - 其余 209 条常规规则默认关闭缓存，仅对其中 19 条高回溯枢纽规则显式加注 `(memo)`（连同 `invalid_*` 中的 `invalid_named_expression`，全文件共计 20 条：`simple_stmt`、`import_stmt`、`block`、`closed_pattern`、`star_pattern`、`type_param`、`expression`、`star_expression`、`disjunction`、`conjunction`、`inversion`、`factor`、`await_primary`、`tstring`、`strings`、`arguments`、`star_target`、`target_with_star_atom`、`del_target`、`invalid_named_expression`）；
@@ -105,7 +105,7 @@ sum_rule(Parser *p)
 
 ![PEG 靠选择性记忆化与种子循环解左递归](assets/05-peg-parser-ast-compiler/fig-02.svg)
 
-以左结合表达式 `a + b + c` 追踪 `sum_rule` 四步闭环：
+以左结合表达式 `a + b + c` 追踪 `sum_rule` 四步流程：
 
 1. **深度护栏与查表**：递增 `p->level` 并校验 `MAXSTACK`（常规平台 6,000，WASI 调试版 1,000 / 发布版 4,000）与硬件 C 栈安全边际，越界则调用 `_Pypegen_stack_overflow()` 抛出 `MemoryError`。随后 `_PyPegen_is_memoized()` 遍历 `p->tokens[p->mark]->memo` 单链表，命中时直接恢复 `p->mark = m->mark` 并返回缓存 AST[[5]](https://github.com/python/cpython/blob/v3.15.3/Parser/pegen.c)。
 2. **播种 `NULL` 阻断死递归**：未命中时先用 `_PyPegen_update_memo(p, 0, sum_type, NULL)` 在 `Token[0].memo` 写入失败种子，再调 `sum_raw(p)`。`sum_raw` 首分支 `sum '+' term` 回访 `sum_rule` 时立即撞上 `NULL` 失败，转向基底分支 `term` 匹配 `a`（`mark = 1`）。
@@ -116,7 +116,7 @@ sum_rule(Parser *p)
 
 ### 1.3 两遍 `invalid_` 错误恢复与五个软关键字
 
-PEG 规则返回 `NULL` 只表示"改试下一分支"，天然缺乏语法错误点概念。当首遍解析彻底失败且未抛异常时，解析器默认采用"最远失败位置启发式"报错[[1]](https://github.com/python/cpython/blob/v3.15.3/InternalDocs/parser.md)。为在零常态损耗的前提下输出 Python 3.10+ 精准的范围错误提示，`Parser/pegen.c` 中的 `_PyPegen_run_parser()` 实施两遍解析[[5]](https://github.com/python/cpython/blob/v3.15.3/Parser/pegen.c)：
+PEG 规则返回 `NULL` 只表示「改试下一分支」，天然缺乏语法错误点概念。当首遍解析彻底失败且未抛异常时，解析器默认采用「最远失败位置启发式」报错[[1]](https://github.com/python/cpython/blob/v3.15.3/InternalDocs/parser.md)。为在零常态损耗的前提下输出 Python 3.10+ 精准的范围错误提示，`Parser/pegen.c` 中的 `_PyPegen_run_parser()` 实施两遍解析[[5]](https://github.com/python/cpython/blob/v3.15.3/Parser/pegen.c)：
 
 - **第一遍（`p->call_invalid_rules = 0`）**：完全跳过 69 条 `invalid_*` 规则，合法源码一遍直出 AST；若开启 `PyPARSE_ALLOW_INCOMPLETE_INPUT` 且失败于末尾，直接抛 `IncompleteInputError` 供 REPL 续行。
 - **第二遍（`p->call_invalid_rules = 1`）**：仅当首遍失败时重启并激活 `invalid_*` 规则，经 `Parser/pegen.h` 的 `RAISE_SYNTAX_ERROR_KNOWN_RANGE` / `RAISE_SYNTAX_ERROR_KNOWN_LOCATION` 输出带行列区间高亮的 `SyntaxError`[[4]](https://github.com/python/cpython/blob/v3.15.3/Parser/pegen.h)；若二遍仍未命中专用规则，则回退首遍的最远失败坐标以免偏移定位。
@@ -312,7 +312,7 @@ Table top (module):
 
 **二、64 局部 `uint64_t` 未初始化静态分析**
 
-`add_checks_for_loads_of_uninitialized_variables()` 用一枚 64 位无符号整数位掩码跨基本块追踪函数前 64 个局部变量的"可能未初始化"状态（形参初始 0，非形参初始 1，`STORE_FAST` 清零、`DELETE_FAST` 置位）。凡数据流证明已赋值的加载保持无判空快指令 `LOAD_FAST`，仅在可能未定义处才写为 `LOAD_FAST_CHECK`。局部变量超过 64 个时，为防 $`O(\text{nlocals}^2)`$ 编译退化，第 65 个及之后退回单基本块扫描 `fast_scan_many_locals()`。
+`add_checks_for_loads_of_uninitialized_variables()` 用一枚 64 位无符号整数位掩码跨基本块追踪函数前 64 个局部变量的「可能未初始化」状态（形参初始 0，非形参初始 1，`STORE_FAST` 清零、`DELETE_FAST` 置位）。凡数据流证明已赋值的加载保持无判空快指令 `LOAD_FAST`，仅在可能未定义处才写为 `LOAD_FAST_CHECK`。局部变量超过 64 个时，为防 $`O(\text{nlocals}^2)`$ 编译退化，第 65 个及之后退回单基本块扫描 `fast_scan_many_locals()`。
 
 **三、超指令融合与借用加载降级**
 
@@ -451,7 +451,7 @@ def _code_to_hash_pyc(code, source_hash, checked=True):
 3. **可复现构建或只读容器冷启动 → 构建期 `compileall --invalidation-mode`**：完全不可变镜像用 `unchecked-hash` 省去全部 `stat()` 与读盘；需保留线上临时改源码排查能力则用 `checked-hash`，仅多付约 6.5% 哈希耗时。
 4. **常规静态发布 → 保留默认 `TIMESTAMP` + 预编译**：享近 10 倍冷启动加速，跨次版本升级前清空旧 `__pycache__`。
 
-横向对照 [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)：Go 的 `cmd/compile` 在构建期一次性 AOT 编译为原生机器码，运行期零 `.pyc` 校验与魔数漂移风险，但放弃了运行期 `eval`/`exec` 与单一源码跨平台热加载；CPython 将编译拆为"轻量前端落盘 wordcode + 运行期 PEP 659 特化与 Tier 2 JIT"（见 [PY-07](./07-adaptive-specializer-jit.md)），用选择性 Packrat、CFG 优化与 PEP 552 把动态语言启动代价压至可控边界。
+横向对照 [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)：Go 的 `cmd/compile` 在构建期一次性 AOT 编译为原生机器码，运行期零 `.pyc` 校验与魔数漂移风险，但放弃了运行期 `eval`/`exec` 与单一源码跨平台热加载；CPython 将编译拆为「轻量前端落盘 wordcode + 运行期 PEP 659 特化与 Tier 2 JIT」（见 [PY-07](./07-adaptive-specializer-jit.md)），用选择性 Packrat、CFG 优化与 PEP 552 把动态语言启动代价压至可控边界。
 
 ---
 
@@ -492,7 +492,7 @@ def _code_to_hash_pyc(code, source_hash, checked=True):
 | 形态 C：全量 `CHECKED_HASH`（PEP 552） | 159.77 ms（哈希占 9.77 ms） | 9.39x | 0.0% | 仅比时间戳慢 6.51%，兼得镜像可复现与逐字节新鲜度 |
 | 形态 D：静态代码 `UNCHECKED_HASH` + 规则目录直编免缓存 | 140.0 ms（省 10.0 ms `stat()`） | 10.71x | 0.0% | 分层最优解：只读代码零校验极速启动，热变规则跳过 `__pycache__` |
 
-算例表明，14.65 MiB 源码的 SipHash-1-3 校验仅耗 9.77 ms（占总加载 6.1%）；对"静态代码 + 高频规则"混合服务，构建期将静态代码预编译为哈希模式、热变规则走内存 `compile()` 直编或禁写 `.pyc`，可同时守住冷启动速度与规则新鲜度。
+算例表明，14.65 MiB 源码的 SipHash-1-3 校验仅耗 9.77 ms（占总加载 6.1%）；对「静态代码 + 高频规则」混合服务，构建期将静态代码预编译为哈希模式、热变规则走内存 `compile()` 直编或禁写 `.pyc`，可同时守住冷启动速度与规则新鲜度。
 
 ---
 
@@ -500,7 +500,7 @@ def _code_to_hash_pyc(code, source_hash, checked=True):
 
 - [ ] **构建期显式预编译并锁定 PEP 552 模式**：在镜像构建阶段执行 `python3.15 -m compileall -q --invalidation-mode=checked-hash /app`（只读不可变镜像可用 `unchecked-hash`）[[24]](https://docs.python.org/3/library/compileall.html)；要求退出码 0，消除冷启动前端编译并保障构建可复现。
 - [ ] **升级 Python 次版本前清扫残留 `__pycache__`**：执行 `find /app -name '__pycache__' -type d` 并核对 `.pyc` 前 4 字节是否等于 `python3.15 -c "import importlib.util; print(importlib.util.MAGIC_NUMBER.hex())"`（3.15.3 为 `520e0d0a`，魔数 3666）[[15]](https://github.com/python/cpython/blob/v3.15.3/Include/internal/pycore_magic_number.h)；旧版本产物全部清空重建。
-- [ ] **排查"改源码仍跑旧逻辑"先拆 16 B `.pyc` 头**：执行 `python3.15 -c "import struct,sys; d=open(sys.argv[1],'rb').read(16); print(struct.unpack('<H2sIII',d))"` 查第 3 项 `bit_field`[[16]](https://github.com/python/cpython/blob/v3.15.3/Lib/importlib/_bootstrap_external.py)；若 `bit_field == 0` 且处于亚秒级改写目录，改走 `-B`、内存 `compile()` 或 `checked-hash`，勿误信 `--check-hash-based-pycs=always` 能修时间戳 `.pyc`。
+- [ ] **排查「改源码仍跑旧逻辑」先拆 16 B `.pyc` 头**：执行 `python3.15 -c "import struct,sys; d=open(sys.argv[1],'rb').read(16); print(struct.unpack('<H2sIII',d))"` 查第 3 项 `bit_field`[[16]](https://github.com/python/cpython/blob/v3.15.3/Lib/importlib/_bootstrap_external.py)；若 `bit_field == 0` 且处于亚秒级改写目录，改走 `-B`、内存 `compile()` 或 `checked-hash`，勿误信 `--check-hash-based-pycs=always` 能修时间戳 `.pyc`。
 - [ ] **为 `UNCHECKED_HASH` 镜像预留临时热调试开关**：使用 `unchecked-hash`（`bit_field == 1`）的容器在挂载覆写 `.py` 排障时，启动命令追加 `python3.15 --check-hash-based-pycs=always` 或删除对应 `.pyc`[[18]](https://peps.python.org/pep-0552/)，防止改动被忽略。
 - [ ] **CI 门禁把 PEP 765 等编译期 `SyntaxWarning` 升级为硬错误**：执行 `python3.15 -W error::SyntaxWarning -m compileall -q /app`[[10]](https://github.com/python/cpython/blob/v3.15.3/Python/ast_preprocess.c)[[20]](https://peps.python.org/pep-0765/)；捕获 `finally` 中 `return`/`break`/`continue` 或无效转义即阻断合并。
 - [ ] **审计不可信输入的 `ast.literal_eval()` 与 `marshal.loads()`**：全局检索 `marshal.loads`/`load`、`ast.literal_eval` 与 `ast.parse`；外部数据解析改走 `json.loads()`，确需解析外部 Python 语法时迁入独立子进程并设 `RLIMIT_AS`（256 MiB）与 `RLIMIT_CPU`（2 s）[[23]](https://docs.python.org/3/library/marshal.html)[[30]](https://github.com/python/cpython/issues/83340)。

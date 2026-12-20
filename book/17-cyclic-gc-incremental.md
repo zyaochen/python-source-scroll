@@ -108,7 +108,7 @@ while (gc != young) {
 }
 ```
 
-`visit_reachable` 遇到 `young` 右侧的 0 值节点只需置 `gc_refs = 1`；遇到已移入 `unreachable`（命中 `NEXT_MASK_UNREACHABLE`）的节点则将其摘回追加到 `young` 尾部并置 1，使主循环以广度优先继续展开。选择搬运"不可达节点"而非"可达节点"暗含精妙的链表自稳定优化：若 C 指向 B、B 指向 A 且按 `[A, B, C]` 入链，首轮 A、B 被先移出再搬回尾部，链表永久翻转为拓扑序 `[C, B, A]`，此后无数轮老年代扫描先遇 C 再遇 B，全程零次搬迁[[1]](https://github.com/python/cpython/blob/v3.15.3/Python/gc.c)[[6]](https://github.com/python/cpython/blob/v3.15.3/InternalDocs/garbage_collector.md)。
+`visit_reachable` 遇到 `young` 右侧的 0 值节点只需置 `gc_refs = 1`；遇到已移入 `unreachable`（命中 `NEXT_MASK_UNREACHABLE`）的节点则将其摘回追加到 `young` 尾部并置 1，使主循环以广度优先继续展开。选择搬运「不可达节点」而非「可达节点」暗含精妙的链表自稳定优化：若 C 指向 B、B 指向 A 且按 `[A, B, C]` 入链，首轮 A、B 被先移出再搬回尾部，链表永久翻转为拓扑序 `[C, B, A]`，此后无数轮老年代扫描先遇 C 再遇 B，全程零次搬迁[[1]](https://github.com/python/cpython/blob/v3.15.3/Python/gc.c)[[6]](https://github.com/python/cpython/blob/v3.15.3/InternalDocs/garbage_collector.md)。
 
 ### 1.4 不可达对象的六步安全销毁与 PEP 442 复活复检
 
@@ -224,7 +224,7 @@ if (gcstate->work_to_do < 0) return;
 
 当 `GC_PHASE_MARK` 标记大量根可达对象将 `work_to_do` 扣成深负值后，连续多轮 `young` 达阈值都会直接早退，使 `cpython#142001` 复现中的首次破环滞后从 3.14.0 的约 1,000 次循环迭代拉长至 3.14.1+ 的约 4,600 次迭代[[21]](https://github.com/python/cpython/pull/142001)。由于 GC 不计外部 C 字节，含 800 KiB `ssl.SSLContext` 或 512 KiB `bytes` 缓冲的小循环在生产堆出数 GiB RSS（`cpython#142516` 纯 Python 复现达 5.42 GiB）[[20]](https://github.com/python/cpython/issues/142516)。
 
-2026 年 4 月 16 日，发布经理 Hugo van Kemenade 在 Discourse `#107014` 公布核心团队与指导委员会决议：在提前发布的 Python 3.14.5（2026 年 5 月 10 日）与 Python 3.15 中彻底回退增量 GC，经 `gh-148726` 恢复三代分代并拒绝保留双 GC 启动开关[[17]](https://docs.python.org/3/whatsnew/3.14.html)[[18]](https://docs.python.org/3/whatsnew/3.15.html)[[22]](https://discuss.python.org/t/reverting-the-incremental-gc-in-python-3-14-and-3-15/107014)[[23]](https://github.com/python/cpython/issues/148726)。作为后续演进，Mark Shannon 于 2026 年 9 月 16 日提出面向 Python 3.16 的草案 PEP 848（Generational Incremental Garbage Collection）：恢复三代结构并交替执行"幼年代回收"与"老年代增量切片"，将小应用额外内存上限默认封顶在 24 MiB，宣称可获最高百倍停顿缩减与 3%–5% `pyperformance` 提速，并保留回退传统三代的选项[[24]](https://peps.python.org/pep-0848/)。
+2026 年 4 月 16 日，发布经理 Hugo van Kemenade 在 Discourse `#107014` 公布核心团队与指导委员会决议：在提前发布的 Python 3.14.5（2026 年 5 月 10 日）与 Python 3.15 中彻底回退增量 GC，经 `gh-148726` 恢复三代分代并拒绝保留双 GC 启动开关[[17]](https://docs.python.org/3/whatsnew/3.14.html)[[18]](https://docs.python.org/3/whatsnew/3.15.html)[[22]](https://discuss.python.org/t/reverting-the-incremental-gc-in-python-3-14-and-3-15/107014)[[23]](https://github.com/python/cpython/issues/148726)。作为后续演进，Mark Shannon 于 2026 年 9 月 16 日提出面向 Python 3.16 的草案 PEP 848（Generational Incremental Garbage Collection）：恢复三代结构并交替执行「幼年代回收」与「老年代增量切片」，将小应用额外内存上限默认封顶在 24 MiB，宣称可获最高百倍停顿缩减与 3%–5% `pyperformance` 提速，并保留回退传统三代的选项[[24]](https://peps.python.org/pep-0848/)。
 
 ---
 

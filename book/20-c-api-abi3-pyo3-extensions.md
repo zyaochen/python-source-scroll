@@ -63,7 +63,7 @@ CPython 之所以长期稳居科学计算、AI 训练与基础设施胶水语言
 
 ### 1.3 `abi3` 的历史遗留裂口与 PEP 697 负 `basicsize` 破局
 
-尽管 `abi3` 在 3.2 至 3.14 间大幅降低了生态打包成本，它的 30 个结构体清单中暗藏着两处致命的历史妥协（可在 `Misc/stable_abi.toml` 的 `struct_abi_kind` 字段中直接读出）[[11]](https://github.com/python/cpython/blob/v3.15.3/Misc/stable_abi.toml)：
+尽管 `abi3` 在 3.2 至 3.14 间把每平台轮子数从按次版本构建缩减为单份，它的 30 个结构体清单中暗藏着两处致命的历史妥协（可在 `Misc/stable_abi.toml` 的 `struct_abi_kind` 字段中直接读出）[[11]](https://github.com/python/cpython/blob/v3.15.3/Misc/stable_abi.toml)：
 
 1. **`PyObject` 与 `PyVarObject` 标记为 `members` 而非 `opaque`**：旧版 `abi3` 仍把 `ob_refcnt`、`ob_type` 与 `ob_size` 暴露给编译器，允许扩展写出 `typedef struct { PyObject_HEAD int my_data; } CustomObject;` 并用 `.basicsize = sizeof(CustomObject)` 注册自定义类型。
 2. **`PyModuleDef_Base` 与 `PyModuleDef` 内嵌 `PyObject_HEAD`**：传统 `PyInit_<mod>` 入口函数返回一个静态分配的 `PyModuleDef` 结构体，编译期即已把 16 B 的 `PyObject` 布局写死在 `.data` 段里。
@@ -277,7 +277,7 @@ $$
 $$
 
   因此，对一个 256 MiB 矩阵做转置、步进切片 `arr[::2, ::-1]` 或提取子窗口时，导出方只需构造新的 `shape`/`strides` 数组并调整 `buf` 起点，底层 256 MiB 字节原地不动。消费方在 C/Rust 侧若只接受连续内存，可显式请求 `PyBUF_C_CONTIGUOUS` 或调用稳定 ABI 函数 `PyBuffer_IsContiguous(&view, 'C')` 校验，切勿在未检查 `strides` 的前提下对 `view.buf` 做线性遍历（否则遇到非连续切片会静默读错甚至越界）。
-- **能力协商标志（`PyBUF_*`）**：消费方调用 `PyObject_GetBuffer(obj, &view, flags)` 时按需声明约束——最关键的是 `PyBUF_WRITABLE`（`0x0001`）、`PyBUF_FORMAT`（`0x0004`）、`PyBUF_ND`（`0x0008`）、`PyBUF_STRIDES`（`0x0010 | PyBUF_ND`）及 `PyBUF_C_CONTIGUOUS`（`0x0020 | PyBUF_STRIDES`）[[6]](https://github.com/python/cpython/blob/v3.15.3/Include/pybuffer.h)。如果消费方未传 `PyBUF_STRIDES`，则隐含要求数据为 C 连续（不连续视图导出方将直接返回 `-1` 并抛出 `BufferError`）；如果消费方计划往 `view.buf` 写数据却未传 `PyBUF_WRITABLE`，导出方会欣然把只读 `bytes` 的内存指针交出来——这正是第 5 章 `CVE-2023-23931` 事故的直接诱因。
+- **能力协商标志（`PyBUF_*`）**：消费方调用 `PyObject_GetBuffer(obj, &view, flags)` 时按需声明约束——最关键的是 `PyBUF_WRITABLE`（`0x0001`）、`PyBUF_FORMAT`（`0x0004`）、`PyBUF_ND`（`0x0008`）、`PyBUF_STRIDES`（`0x0010 | PyBUF_ND`）及 `PyBUF_C_CONTIGUOUS`（`0x0020 | PyBUF_STRIDES`）[[6]](https://github.com/python/cpython/blob/v3.15.3/Include/pybuffer.h)。如果消费方未传 `PyBUF_STRIDES`，则隐含要求数据为 C 连续（不连续视图导出方将直接返回 `-1` 并抛出 `BufferError`）；如果消费方计划往 `view.buf` 写数据却未传 `PyBUF_WRITABLE`，导出方会欣然把只读 `bytes` 的内存指针交出来——这正是后文 `CVE-2023-23931` 只读 `bytes` 被就地改写事故的直接诱因。
 
 按 `calc/20.py` 量化传递一个 256 MiB `float32` 张量（$`67,108,864`$ 个元素）跨越 Python 与 C/Rust 边界的三种方案：
 
@@ -304,7 +304,7 @@ Buffer Protocol 之所以能在动态语言里维持内存安全，依赖两道�
 - **不可嵌套放锁宏**：`Include/ceval.h` 头部注释用大写醒目警告：绝不嵌套 `Py_BEGIN_ALLOW_THREADS`（外层已分离线程态，内层再调用 `PyEval_SaveThread()` 会因 `tstate == NULL` 直接触发致命错误）[[7]](https://github.com/python/cpython/blob/v3.15.3/Include/ceval.h)。
 - **无 GIL 构建下 `ob_exports` 仅拦扩容，不拦内容数据竞争**：在 `python3.15t` 中，若线程 A 持有 `bytearray` 的可写 `Py_buffer` 裸指针并原地写入，而线程 B 同时在 Python 侧切片读取同一段字节，不会抛 `BufferError`，但构成 C/C++/Rust 级的数据竞争（UB）；扩展需按 `Include/critical_section.h` 的 `Py_BEGIN_CRITICAL_SECTION(obj)` 或 Rust 原子/锁原语自行串行化可变视图。
 
-### 3.3 超越单一数组：Apache Arrow PyCapsule 接口与 DLPack
+### 3.3 跨库零拷贝：Apache Arrow PyCapsule 接口与 DLPack
 
 PEP 3118 擅长表达单一均质连续/步长多维数值数组，却有两块先天盲区：第一，它难以表达带空值位图（validity bitmap）、变长字符串偏移表与嵌套结构体列的列式表格（DataFrame）；第二，`Py_buffer` 默认假定指针位于 CPU 宿主机内存，无法携带 CUDA / ROCm / Metal GPU 设备编号与异步计算流（stream）同步栅栏。
 
@@ -334,7 +334,7 @@ PEP 3118 擅长表达单一均质连续/步长多维数值数组，却有两块�
 
 `PyO3` 并非纸面基准优势，两家高流量基础库已公开给出长期生产数据：
 
-- **PyCA `cryptography`（密码与 X.509 解析）**：维护者 Paul Kehrer 与 Alex Gaynor 在 2026 年 1 月官方声明《The State of OpenSSL for pyca/cryptography》中披露，将 X.509 证书解析从 OpenSSL 3 迁至自研 Rust（经 PyO3 暴露给 Python）后获得了 10 倍性能提升；后续将公钥解析迁至 Rust，直接把端到端 X.509 证书链校验速度推快了 60%，同时系统性规避了多起 OpenSSL C 解析器内存安全漏洞[[26]](https://cryptography.io/en/latest/statements/state-of-openssl/)。在分发侧，`cryptography` 长期依赖 PyO3 的 `abi3` 特性大幅削减 CI 轮子数量，并已在支持 Python 3.15 无 GIL 的发行版中跟进 `abi3.abi3t` 双标签轮子。
+- **PyCA `cryptography`（密码与 X.509 解析）**：维护者 Paul Kehrer 与 Alex Gaynor 在 2026 年 1 月官方声明《The State of OpenSSL for pyca/cryptography》中披露，将 X.509 证书解析从 OpenSSL 3 迁至自研 Rust（经 PyO3 暴露给 Python）后获得了 10 倍性能提升；后续将公钥解析迁至 Rust，直接把端到端 X.509 证书链校验速度推快了 60%，同时系统性规避了多起 OpenSSL C 解析器内存安全漏洞[[26]](https://cryptography.io/en/latest/statements/state-of-openssl/)。在分发侧，`cryptography` 长期依赖 PyO3 的 `abi3` 特性合并多版本 CI 轮子矩阵，并已在支持 Python 3.15 无 GIL 的发行版中跟进 `abi3.abi3t` 双标签轮子。
 - **Pydantic V2（`pydantic-core` 数据校验引擎）**：作者 Samuel Colvin 将核心校验与序列化逻辑用约 3 万行 Rust 重写为 `pydantic-core`，经由 PyO3 与定制 Rust JSON 解析器 `jiter` 暴露给 Python，常规校验场景较纯 Python/Cython 的 Pydantic V1 实现 5–20 倍提速；后续同步采纳 PyO3 移除 `GILPool` 的 `Bound` API 又额外收获了显著加速。
 
 ### 4.3 跨语言扩展选型决策树
@@ -344,8 +344,8 @@ PEP 3118 擅长表达单一均质连续/步长多维数值数组，却有两块�
 ![跨语言扩展先判存量资产与调用粒度再定绑定栈与 ABI](assets/20-c-api-abi3-pyo3-extensions/fig-08.svg)
 
 1. **封装存量纯 C 共享库、调用偏粗粒度 → 选 `cffi` API 模式 + `Py_buffer` + `abi3`**：借 C 编译器校验头文件防签名错配，产物小巧，兼通 PyPy。
-2. **封装存量现代 C++17 库、涉及高频类方法或张量互操作 → 选 `nanobind` + `nb::ndarray` + `abi3`（或版本绑定 `cp3XXt`）**：大幅削减编译时间与二进制体积，消除 `pybind11` 全局表瓶颈。
-3. **全新编写安全关键解析器、协议编解码、数据校验或高并发无 GIL 核心 → 选 `PyO3 (Bound)` + `maturin` + `abi3` / `abi3t`**：以编译期所有权大幅消除常见的手动引用计数泄漏、悬垂指针与缓冲区溢出（循环引用及 `unsafe` FFI 边界除外），直接拥抱 `abi3.abi3t` 最小轮子矩阵。
+2. **封装存量现代 C++17 库、涉及高频类方法或张量互操作 → 选 `nanobind` + `nb::ndarray` + `abi3`（或版本绑定 `cp3XXt`）**：削减编译时间与二进制体积，消除 `pybind11` 全局表瓶颈。
+3. **全新编写安全关键解析器、协议编解码、数据校验或高并发无 GIL 核心 → 选 `PyO3 (Bound)` + `maturin` + `abi3` / `abi3t`**：以编译期所有权消除常见的手动引用计数泄漏、悬垂指针与缓冲区溢出（循环引用及 `unsafe` FFI 边界除外），直接拥抱 `abi3.abi3t` 最小轮子矩阵。
 4. **既有纯 Python / NumPy 科学计算代码需渐进式局部提速且不愿引入 Rust/C++ 工具链 → 选 `Cython` + `typed memoryview`**：严控对外部第三方 C 结构体头文件的隐式布局耦合。
 5. **明确规避的反模式**：在高频热循环里逐元素调用 `ctypes`，以及在多分支错误处理路径里手写裸 `Py_INCREF` / `Py_DECREF` 而不借助 RAII 包装。
 

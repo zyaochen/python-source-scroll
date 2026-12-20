@@ -238,7 +238,7 @@ PEP 393 用等宽数组保住 $`O(1)`$ 下标索引的副产品，是整条字�
 | 100 万纯中文（UCS-2） | 2,000,058 B（1.91 MiB） | 5,000,059 B（4.77 MiB） | 5.00x | 2 B/字 + 3 B/字 UTF-8 缓存（增 2.50x） |
 | 999,999 ASCII + 1 个 emoji（UCS-4） | 4,000,060 B（3.81 MiB） | 5,000,064 B（4.77 MiB） | 5.00x | 1 个 emoji 拖累 4 倍 + 0.95 MiB 缓存 |
 
-对长期常驻内存的中文或富文本缓存，直接存储 UTF-8 `bytes`（100 万中文 2.86 MiB、含 1 个 emoji 的 100 万 ASCII 仅 0.95 MiB）不仅大幅低于触发过 `PyUnicode_AsUTF8` 的 `str`（4.77 MiB），还彻底免疫单字符触发 4 倍跳变。
+对长期常驻内存的中文或富文本缓存，直接存储 UTF-8 `bytes`（100 万中文 2.86 MiB、含 1 个 emoji 的 100 万 ASCII 仅 0.95 MiB）既低于触发过 `PyUnicode_AsUTF8` 的 `str`（4.77 MiB），也免疫单字符触发的 4 倍跳变。
 
 ### 3.3 驻留四态状态机与编译期规则：GIL 可回收 vs Free-Threading 强制永生
 
@@ -326,7 +326,7 @@ PEP 3118 缓冲区协议与 `memoryview` 彻底切断了上述拷贝放大[[13]]
 
 在 Python 3.14 及更早版本，即便收包全程用预分配 `bytearray` 配合 `recv_into()` 零拷贝写入，最后对外返回不可变 `bytes` 仍需调用 `bytes(ba)`——把 10 MiB 数据完整 `memcpy` 一遍，令峰值内存瞬间翻倍至 20.0 MiB。另据 `Objects/bytearrayobject.c`，`bytearray` 自身在温和扩容（`size <= alloc * 1.125`）时按 `size + (size >> 3) + (size < 9 ? 3 : 6)` 过分配，缩至不足一半（`size < alloc / 2`）时缩容回精确长度[[12]](https://github.com/python/cpython/blob/v3.15.3/Objects/bytearrayobject.c)。
 
-Python 3.15 以两项互补特性补齐了从可变缓冲到不可变 `bytes` 的零拷贝闭环：
+Python 3.15 以两项互补特性补齐了从可变缓冲到不可变 `bytes` 的零拷贝路径：
 
 1. **`bytearray.take_bytes(n=None)`（`gh-139871`）**：Python 3.15 重构 `PyByteArrayObject`（LP64 头部由 56 B 扩至 64 B），使其直接独占持有底层 `PyObject *ob_bytes_object`（空时指向永生空 `bytes`）[[12]](https://github.com/python/cpython/blob/v3.15.3/Objects/bytearrayobject.c)[[20]](https://docs.python.org/3/whatsnew/3.15.html)[[24]](https://github.com/python/cpython/issues/139871)。执行 `ba.take_bytes()`（或取走字节数 `to_take >= remaining_length`）时，先经 `_canresize()` 确认 `ob_exports == 0`，随后直接将 `ob_bytes_object` 所有权零拷贝交出为返回值并重置 `ba`；若仅从头部取走小段帧头（`to_take < remaining_length`），则只拷小段并后移 `ob_start` 实现 $`O(1)`$ 头部消费。10 MiB `bytearray` 转 `bytes` 峰值内存由 20.0 MiB 减半至 10.0 MiB、拷贝归零；CPython 3.15 将其接入 `asyncio.streams`（`gh-141863`），使 `asyncio_tcp` 基准提速超 10%[[24]](https://github.com/python/cpython/issues/139871)。
 2. **PEP 782 `PyBytesWriter` C API**：Victor Stinner 主导的 PEP 782 在 Python 3.15 提供公开且带过分配策略的 `PyBytesWriter` 接口族（`Create` / `GetData` / `WriteBytes` / `Grow` / `Finish` / `Discard`），并软弃用破坏不可变约定的私有 `_PyBytes_Resize()` 与 `PyBytes_FromStringAndSize(NULL, size)`，让 C 扩展层也能在严守不可变语义下实现单次收口分配[[17]](https://peps.python.org/pep-0782/)[[20]](https://docs.python.org/3/whatsnew/3.15.html)。

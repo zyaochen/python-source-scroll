@@ -110,7 +110,7 @@ typedef struct {
 
 ### 1.3 16 位退避计数器与热身/冷却/质数退避状态机
 
-为兼顾"冷代码不浪费特化"与"多态点不频繁抖动"，`Include/internal/pycore_backoff.h` 用 2 字节位打包结构 `_Py_BackoffCounter`（高 13 位倒计时 `value` 0..8191 + 低 3 位退避阶 `backoff` 0..7）驱动全套状态迁移[[5]](https://github.com/python/cpython/blob/v3.15.3/Include/internal/pycore_backoff.h)：
+为兼顾「冷代码不浪费特化」与「多态点不频繁抖动」，`Include/internal/pycore_backoff.h` 用 2 字节位打包结构 `_Py_BackoffCounter`（高 13 位倒计时 `value` 0..8191 + 低 3 位退避阶 `backoff` 0..7）驱动全套状态迁移[[5]](https://github.com/python/cpython/blob/v3.15.3/Include/internal/pycore_backoff.h)：
 
 ```c
 // Include/internal/pycore_backoff.h (CPython 3.15.3)

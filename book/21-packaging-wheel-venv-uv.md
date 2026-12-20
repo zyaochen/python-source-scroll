@@ -328,7 +328,7 @@ $$
 对照图 7 与 `uv` 求解器内部文档[[21]](https://github.com/dart-lang/pub/blob/master/doc/solver.md)[[23]](https://docs.astral.sh/uv/concepts/resolution/)，PubGrub 与传统回溯的代差来自四项机制：
 
 1. **一等公民的「不兼容子句」（Incompatibility）**：所有依赖声明与冲突都表示为一组互斥版本区间集合，例如 `{pkg_c >= 1.0, core < 2.0}` 表示「不能同时选中 `pkg_c >= 1.0` 与 `core < 2.0`」。相邻且依赖相同的版本会被自动合并成连续区间，避免对 120 个雷同的 `pkg_c` 补丁版逐一试探。
-2. **单元传播（Unit Propagation）**：每当某条不兼容子句中只剩最后一个项尚未被当前部分解满足，算法立刻把该项的补集推导出为必然约束（Derivation），在作出下一次猜测前就大幅收窄其余包的可行区间。
+2. **单元传播（Unit Propagation）**：每当某条不兼容子句中只剩最后一个项尚未被当前部分解满足，算法立刻把该项的补集推导出为必然约束（Derivation），在作出下一次猜测前就收窄其余包的可行区间。
 3. **冲突分析与非按序回跳（Non-Chronological Backjumping）**：一旦推导出现矛盾，PubGrub 沿推导图做归结（Resolution），提炼出最小根因不兼容子句并永久写入子句库，随后直接跳回导致根因冲突的决策层，整片剪除中间所有无关包（如上例中的 `pkg_a` 与 `pkg_b` 的 2,000 种无效组合）。在前述 `40 × 50 × 120` 三层菱形模型中（`calc/21.py`），PubGrub 只需约 12 步即可收敛或严格证伪，较 240,000 轮暴力回溯缩减 20,000×；且若确实无解，归结树本身就能直接翻译为人类可读的因果解释链，指明哪两条依赖链锁死了哪个版本区间。
 4. **分叉通用求解与并发后台预取**：传统 `pip` 只为当前本机的 OS、架构与 Python 版本求解；`uv` 遇到带环境标记（如 `sys_platform == 'win32'` 或 `python_version < '3.13'`）的分歧依赖时，主动分叉（Fork）并行求得兼容全部目标环境的通用锁文件（`uv.lock`），并在决定版本的同时启动异步线程池后台预取新发现依赖的 PEP 658 / HTTP Range 元数据，掩盖网络延迟[[23]](https://docs.astral.sh/uv/concepts/resolution/)。此外，`uv` 假设同一版本在不同平台 Wheel 下的 `METADATA` 一致，每个版本只需拉取一次元数据而非为每个平台各拉一遍。
 
@@ -398,14 +398,14 @@ PEP 751 的核心设计原则是「安装期零求解」：所有依赖选择、
 
 - **时间与组织**：2026 年 3 月 24 日，开源 LLM 网关项目 BerriAI/LiteLLM 在 GitHub Issue `#24512` 与官方追踪帖 `#24518` 披露 PyPI 投毒事件[[28]](https://github.com/BerriAI/litellm/issues/24512)[[29]](https://github.com/BerriAI/litellm/issues/24518)。
 - **线上现象**：攻击者借助上游安全扫描工具 Trivy 的 CI/CD 供应链失陷，窃取了 LiteLLM 维护者的 PyPI 发布凭据，绕过官方 GitHub 发布流水线直接向 PyPI 推送了 `litellm==1.82.7`（在 `proxy_server.py` 植入木马）与 `litellm==1.82.8`。其中 `1.82.8` 的预编译 Wheel 直接夹带了一个 34,628 字节的 `litellm_init.pth` 文件，并规整地写进了该 Wheel 自身的 `.dist-info/RECORD` 哈希清单（`sha256=ceNa7wMJnNHy1kRnNCcwJaFjWX3pORLfMh7xGL8TUjg`）[[28]](https://github.com/BerriAI/litellm/issues/24512)。任何采用悬浮约束（如 `litellm>=1.80`）的构建机在恶意包被 PyPI 下架前的暴露窗口内拉入该版本后，哪怕代码从未执行 `import litellm`，只要环境中启动任意 Python 进程，就会触发两层 Base64 混淆负载，窃取环境变量、SSH 密钥、AWS/GCP 凭据与 Kubernetes 集群令牌并外传至攻击者域名[[28]](https://github.com/BerriAI/litellm/issues/24512)[[29]](https://github.com/BerriAI/litellm/issues/24518)。
-- **根因机制**：此次攻击精准击穿了社区原本依赖的两条防线——因为恶意代码打包在标准 `.whl` 内，禁用 `setup.py`（`--only-binary :all:`）与校验 `RECORD` 均不会报警；而在解释器侧，`Lib/site.py` 在启动期无条件 `exec()` `.pth` 文件中 `import` 行的历史语义，让无导入触发的持久化后门成为可能。值得注意的是，官方通告明确指出，由于 Proxy Docker 镜像在 `requirements.txt` 中锁定了精确版本，镜像用户完全未受影响[[29]](https://github.com/BerriAI/litellm/issues/24518)。
+- **根因机制**：此次攻击精准击穿了社区原本依赖的两条防线——因为恶意代码打包在标准 `.whl` 内，禁用 `setup.py`（`--only-binary :all:`）与校验 `RECORD` 均不会报警；而在解释器侧，`Lib/site.py` 在启动期无条件 `exec()` `.pth` 文件中 `import` 行的历史语义，让无导入触发的持久化后门成为可能。官方通告同时指出，由于 Proxy Docker 镜像在 `requirements.txt` 中锁定了精确版本，镜像用户完全未受影响[[29]](https://github.com/BerriAI/litellm/issues/24518)。
 - **处置与生态级演进**：PyPI 迅速下架并删除了 `1.82.7` 与 `1.82.8`，维护团队轮换了全部账号与凭据；更具深远意义的是，事件发生仅 7 天后（2026 年 3 月 31 日），Barry Warsaw 正式发起 PEP 829，并在不到一个月内获批合入 Python 3.15，借 `StartupState` 与声明式 `.start` 文件启动了对 `.pth` 隐式 `exec()` 的三年退场倒计时[[2]](https://github.com/python/cpython/blob/v3.15.3/Lib/site.py)[[17]](https://peps.python.org/pep-0829/)。同时，此次攻击也凸显了 PyPI Trusted Publishing（消除静态 API Token）+ 锁文件哈希 + 依赖冷却期三者叠加的必要性。
 
 ### 5.3 【公开事故】Apache Airflow CI 在 `pip 25.1` 下反复触发 `ResolutionTooDeep` 回溯风暴（2025 年 4–6 月）
 
 - **时间与组织**：2025 年 4 月至 6 月，Apache Airflow PMC 主席 Jarek Potiuk（`@potiuk`）在 `pypa/pip#13281` 连续提交多起真实 CI 故障复现，与 `pip` 维护者 Damian Shaw（`@notatallshaw`）共同剖析根因[[30]](https://github.com/pypa/pip/issues/13281)。
 - **线上现象**：Apache Airflow 主干仓库横跨 60 余份 `pyproject.toml`、总计 700 多个传递依赖。在 `python:3.12-slim-bookworm` 空白容器中运行 `pip 25.1` 安装本地构建的 Airflow 核心包与 Amazon/Celery/MySQL/Kubernetes 等 Provider Wheel 时，CI 作业在无缓存条件下反复刷屏拉取 `mysql-connector-python`（9.2.0、9.1.0、9.0.0 等）大量历史版本 `.metadata` 后，最终因耗尽回溯轮次上限抛出 `ResolutionTooDeep` 中断构建[[30]](https://github.com/pypa/pip/issues/13281)。
-- **根因机制**：`pip` 维护者在 `#13281` 中坦诚指出，根因在于此前为了避免 `resolvelib` 的激进回跳启发式把本可解的图误判为无解（unsound），不得不人为收紧回跳深度；一旦遭遇由 `protobuf` 或 `cffi` 引发的跨层版本冲突，`resolvelib` 便陷入大规模重复试探并撞上限。维护者明确判断，彻底根治需待 `pip` 长期迁往类似 `uv` 与 Poetry 所用的 CDCL/PubGrub 求解算法[[30]](https://github.com/pypa/pip/issues/13281)。
+- **根因机制**：`pip` 维护者在 `#13281` 中坦诚指出，根因在于此前为了避免 `resolvelib` 的激进回跳启发式把本可解的图误判为无解（unsound），不得不人为收紧回跳深度；一旦遭遇由 `protobuf` 或 `cffi` 引发的跨层版本冲突，`resolvelib` 便陷入大规模重复试探并撞上限。维护者明确判断，从算法层解决需待 `pip` 长期迁往类似 `uv` 与 Poetry 所用的 CDCL/PubGrub 求解器[[30]](https://github.com/pypa/pip/issues/13281)。
 - **处置与落地启示**：Airflow 团队短期靠收紧冲突包上下界约束与官方 `constraints` 文件绕过回溯爆炸，同时在定位 `protobuf` 冲突时直接使用 `uv sync` 加速迭代；`pip` 维护者亦直接建议受困于复杂依赖图的团队在过渡期采用 `uv pip` 或 `uv pip compile` 生成锁定约束后再交由 CI 消费[[30]](https://github.com/pypa/pip/issues/13281)。
 
 ### 5.4 【示意】80 依赖微服务 CI 流水线在三种打包底座下的耗时与镜像分化

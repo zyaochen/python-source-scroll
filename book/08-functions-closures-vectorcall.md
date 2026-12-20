@@ -336,7 +336,7 @@ PEP 3135 在 Python 3.0 引入零参数 `super()`[[16]](https://peps.python.org/
 
 - **时间、组织与编号**：2025 年 2 月 26 日由 Horizon3.ai 向 DataStax 报告，2025 年 3 月 4–5 日 Langflow 修复并随 1.3.0 发布，2025 年 4 月 7 日收录于 NVD `CVE-2025-3248`（CVSS v3.1 评分 9.8 Critical）与 GitHub 安全通告 `GHSA-rvqx-wpfh-mfx7`，2025 年 5 月 5 日列入 CISA 已知被利用漏洞清单（KEV）[[24]](https://nvd.nist.gov/vuln/detail/CVE-2025-3248)[[25]](https://github.com/advisories/GHSA-rvqx-wpfh-mfx7)。
 - **线上现象**：面向公网的 Langflow（`< 1.3.0` 及 `langflow-base < 0.3.0`）即便开启了用户鉴权，攻击者向 `POST /api/v1/validate/code` 发送仅含函数定义的 Python 文本即可在服务端直接执行系统命令，窃取凭据与密钥[[24]](https://nvd.nist.gov/vuln/detail/CVE-2025-3248)[[25]](https://github.com/advisories/GHSA-rvqx-wpfh-mfx7)。
-- **机制根因**：接口误以为先用 `ast.parse()` 限定仅允许 `import` 和 `def` 语句、再交给 `exec()` 执行即可安全校验代码。但正如第 1 章所述，`def` 在执行瞬间即于外层帧求值所有默认参数与装饰器表达式，随后才执行 `MAKE_FUNCTION` 与 `SET_FUNCTION_ATTRIBUTE`[[12]](https://github.com/python/cpython/blob/v3.15.3/Python/bytecodes.c)：
+- **机制根因**：接口误以为先用 `ast.parse()` 限定仅允许 `import` 和 `def` 语句、再交给 `exec()` 执行即可安全校验代码。然而 `def` 属于运行期可执行语句，执行瞬间即于外层帧求值所有默认参数与装饰器表达式，随后才执行 `MAKE_FUNCTION` 与 `SET_FUNCTION_ATTRIBUTE`[[12]](https://github.com/python/cpython/blob/v3.15.3/Python/bytecodes.c)：
 
 ```python
 def exploit(x=__import__("os").system("id")):
