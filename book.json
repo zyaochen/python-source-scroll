@@ -1,0 +1,29 @@
+{
+  "prefix": "PY",
+  "title": "Python 源码长卷",
+  "stages": [
+    "索引",
+    "对象与容器",
+    "编译与虚拟机",
+    "语言机制与异步",
+    "并发与并行",
+    "内存与回收",
+    "生态、扩展与诊断"
+  ],
+  "nav_stages": [
+    "对象与容器",
+    "编译与虚拟机",
+    "语言机制与异步",
+    "并发与并行",
+    "内存与回收",
+    "生态、扩展与诊断"
+  ],
+  "index_slugs": [],
+  "min_chars": 20000,
+  "max_chars": 48000,
+  "min_figs": 8,
+  "min_refs": 15,
+  "min_runbook_items": 8,
+  "max_inline_bold": 3,
+  "max_contrast": 3
+}
