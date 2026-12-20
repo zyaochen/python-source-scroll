@@ -35,7 +35,7 @@
 
 在 Python 语义中，`class` 属于运行期可执行复合语句。查看 CPython 3.15.3 `Python/codegen.c` 的 `codegen_class_body()`（第 1591–1690 行）[[6]](https://github.com/python/cpython/blob/v3.15.3/Python/codegen.c)，编译器把类定义翻译为等价的运行期调用：
 
-```python
+```text
 <name> = __build_class__(<class_body_func>, <name>, *<bases>, **<keywords>)
 ```
 

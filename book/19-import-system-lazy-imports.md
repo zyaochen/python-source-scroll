@@ -33,16 +33,16 @@
 
 ### 1.1 两阶段加载契约：PEP 302、PEP 451 与 `struct _import_state`
 
-早期 Python 的导入逻辑硬编码在 `Python/import.c` 中，文件查找、zip 包解压与自定义钩子彼此耦合。2002 年 PEP 302 将"定位"与"加载"解耦为 Finder 与 Loader，并暴露 `sys.meta_path`、`sys.path_hooks` 与 `sys.path_importer_cache`[[14]](https://peps.python.org/pep-0302/)；Python 3.3 全面切换至纯 Python 编写的 `importlib._bootstrap`，取消了所有隐式导入通道[[9]](https://docs.python.org/3/reference/import.html)。
+早期 Python 的导入逻辑硬编码在 `Python/import.c` 中，文件查找、zip 包解压与自定义钩子彼此耦合。2002 年 PEP 302 将「定位」与「加载」解耦为 Finder 与 Loader，并暴露 `sys.meta_path`、`sys.path_hooks` 与 `sys.path_importer_cache`[[14]](https://peps.python.org/pep-0302/)；Python 3.3 全面切换至纯 Python 编写的 `importlib._bootstrap`，取消了所有隐式导入通道[[9]](https://docs.python.org/3/reference/import.html)。
 
 在 CPython 3.15.3 中，解释器级导入运行态集中存于 `Include/internal/pycore_interp_structs.h` 的 `struct _import_state`（含 `modules` 缓存字典、`importlib` 引导模块、`override_frozen_modules`、`import_func` / `lazy_import_func` 缓存指针、`lazy_imports_mode`、`lazy_imports_filter`、`lazy_modules` 自省集合与 `lazy_pending_submodules` 待定子模块表），从而支持多子解释器完全隔离各自的模块空间[[3]](https://github.com/python/cpython/blob/v3.15.3/Python/import.c)。
 
 针对 PEP 302 旧接口（`find_module`/`load_module`）迫使每个自定义 Loader 重复编写 `sys.modules` 注册与异常回滚样板的问题，2013 年 PEP 451 引入 `ModuleSpec` 与两阶段加载协议[[16]](https://peps.python.org/pep-0451/)：
 1. **查找产出规格（`find_spec(fullname, path, target=None)`）**：Finder 仅返回 `ModuleSpec`（`Lib/importlib/_bootstrap.py:552`），记录 `name`、`loader`、`origin`、`has_location`、`cached` 与 `submodule_search_locations`（非 `None` 即标识为包，对应 `__path__`）。
 2. **创建与属性填齐（`create_module` + `_init_module_attrs`）**：`module_from_spec(spec)` 询问 `loader.create_module(spec)`，返回 `None` 时由解释器分配标准模块对象，再由 `importlib` 统一填齐 `__name__`、`__loader__`、`__package__`、`__spec__`、`__path__` 与 `__file__`。
-3. **先挂表后执行（`_load_unlocked(spec)`）**：`Lib/importlib/_bootstrap.py:846` 严格按"置 `spec._initializing = True` → 写入 `sys.modules[spec.name] = module` → 调用 `spec.loader.exec_module(module)`"顺序推进；执行出错时立即 `del sys.modules[spec.name]` 清理脏条目并在 `finally` 复原 `_initializing = False`，成功时执行 `pop` 再重插把模块挪到 `sys.modules` 尾部以维持解释器退出期的依赖反序清理[[1]](https://github.com/python/cpython/blob/v3.15.3/Lib/importlib/_bootstrap.py)。
+3. **先挂表后执行（`_load_unlocked(spec)`）**：`Lib/importlib/_bootstrap.py:846` 严格按「置 `spec._initializing = True` → 写入 `sys.modules[spec.name] = module` → 调用 `spec.loader.exec_module(module)`」顺序推进；执行出错时立即 `del sys.modules[spec.name]` 清理脏条目并在 `finally` 复原 `_initializing = False`，成功时执行 `pop` 再重插把模块挪到 `sys.modules` 尾部以维持解释器退出期的依赖反序清理[[1]](https://github.com/python/cpython/blob/v3.15.3/Lib/importlib/_bootstrap.py)。
 
-"先入 `sys.modules`、后跑 `exec_module`"使单线程循环导入 `a -> b -> a` 能在第二次查表时直接命中空壳而不陷入无限递归；但若 `b` 在顶层立即读取 `a` 尚未执行到的类或函数定义（`from a import Foo`），就会暴露半初始化模块并触发 `ImportError` 或 `AttributeError`。为此 `_find_and_load_unlocked()` 在加载子模块期间临时将子名压入 `parent_spec._uninitialized_submodules`，供异常格式化提示循环导入来源。
+「先入 `sys.modules`、后跑 `exec_module`」使单线程循环导入 `a -> b -> a` 能在第二次查表时直接命中空壳而不陷入无限递归；但若 `b` 在顶层立即读取 `a` 尚未执行到的类或函数定义（`from a import Foo`），就会暴露半初始化模块并触发 `ImportError` 或 `AttributeError`。为此 `_find_and_load_unlocked()` 在加载子模块期间临时将子名压入 `parent_spec._uninitialized_submodules`，供异常格式化提示循环导入来源。
 
 ### 1.2 完整查找管线：`sys.modules`、`meta_path`、`FileFinder` 缓存与 PEP 420 扫描代价
 
@@ -145,7 +145,7 @@ class _ModuleLock:
 
 ### 2.3 `_DeadlockError` 退让与半初始化对象的隐蔽扩散
 
-`_lock_unlock_module()` 与 `_find_and_load()` 在捕获 `_DeadlockError` 时采取"有条件退让"策略[[1]](https://github.com/python/cpython/blob/v3.15.3/Lib/importlib/_bootstrap.py)：
+`_lock_unlock_module()` 与 `_find_and_load()` 在捕获 `_DeadlockError` 时采取「有条件退让」策略[[1]](https://github.com/python/cpython/blob/v3.15.3/Lib/importlib/_bootstrap.py)：
 - 若目标模块已在 `sys.modules`（另一线程正处于 `exec_module` 中途、`_initializing == True`），则吞掉 `_DeadlockError` 并直接返回这个半初始化模块——这避免了进程永久挂死，却把未定义符号的隐患留给调用方，高并发下会随机爆出 `ImportError: cannot import name ... from partially initialized module` 或 `AttributeError`。
 - 若目标模块尚未进入 `sys.modules`（`module is _NEEDS_LOADING`）或经 `_ModuleLockManager` 直接加锁（如 `importlib.reload()`），`_DeadlockError` 无法退让，直接穿透至业务代码[[23]](https://github.com/encode/django-rest-framework/issues/7078)。
 
@@ -222,7 +222,7 @@ Python 3.11 曾在冻结模块之上叠加 `deepfreeze`（`deepfreeze.c`），�
 
 ### 4.1 为什么 PEP 690 被拒而 PEP 810 以 4–0 全票获批
 
-冻结标准库只覆盖解释器自身 15 个模块，面对应用动辄数百上千个业务与第三方依赖无能为力。2022 年 4 月，Meta 工程师基于 Instagram Cinder 分支提出 PEP 690（Lazy Imports），试图通过 `-L` 全局开关把普通 `import` 静默改为延迟加载并侵入 `PyDictObject` 查找路径；尽管实测 CLI 提速高达 70%、内存降 40%，指导委员会仍于 2022 年 12 月以"引发社区立即/延迟双生态分裂、三方库测试矩阵翻倍、导入副作用与异常失控及核心字典复杂度攀升"为由正式否决[[18]](https://peps.python.org/pep-0690/)[[19]](https://discuss.python.org/t/pep-690-lazy-imports-again/19661)。
+冻结标准库只覆盖解释器自身 15 个模块，面对应用动辄数百上千个业务与第三方依赖无能为力。2022 年 4 月，Meta 工程师基于 Instagram Cinder 分支提出 PEP 690（Lazy Imports），试图通过 `-L` 全局开关把普通 `import` 静默改为延迟加载并侵入 `PyDictObject` 查找路径；尽管实测 CLI 提速高达 70%、内存降 40%，指导委员会仍于 2022 年 12 月以「引发社区立即/延迟双生态分裂、三方库测试矩阵翻倍、导入副作用与异常失控及核心字典复杂度攀升」为由正式否决[[18]](https://peps.python.org/pep-0690/)[[19]](https://discuss.python.org/t/pep-690-lazy-imports-again/19661)。
 
 2025 年 10 月，Pablo Galindo Salgado、Germán Méndez Bravo、Thomas Wouters、Dino Viehland 等提交 PEP 810（Explicit lazy imports）[[20]](https://peps.python.org/pep-0810/)，同年 11 月 3 日获指导委员会 4–0 全票通过（作者之一 Pablo 回避）并在 Python 3.15 交付[[13]](https://docs.python.org/3/whatsnew/3.15.html)[[21]](https://discuss.python.org/t/pep-810-explicit-lazy-imports/104131)。PEP 810 用三条克制设计化解了全部顾虑：默认立即、按软关键字 `lazy` 或 `__lazy_modules__` 显式开启；不改动 `dict` 核心结构，改用公开代理 `types.LazyImportType` 加字典观察者实现热路径零税；编译期把 `lazy` 严格限定在模块顶层且在 `try` 块之外。
 
@@ -331,7 +331,7 @@ typedef struct {
 
 - **时间与组织**：2022 年 1 月 Meta 在数千台生产与开发主机全面部署 Instagram Server 延迟导入，2022 年 6 月 15 日由 Germán Méndez Bravo 公开复盘[[26]](https://developers.facebook.com/blog/post/2022/06/15/python-lazy-imports-with-cinder/)；2024 年 1 月 18 日 Meta 工程博客公布 ML 与 Jupyter 场景数据[[27]](https://engineering.fb.com/2024/01/18/developer-tools/lazy-imports-cinder-machine-learning-meta/)，一线经验直接推动了 PEP 690（2022）到 PEP 810（2025–2026）的演进[[18]](https://peps.python.org/pep-0690/)[[20]](https://peps.python.org/pep-0810/)。
 - **痛点与线上影响**：Instagram Server 这座大型 Django 单体每次冷启动都会级联导入约 28,000 个模块，绝大部分启动耗时耗在解析导入与构造类/函数对象上；同时深层耦合的立即导入图谱令循环导入频发并多次直接引发线上故障——甚至微调两行 `import` 顺序就会在远端引爆循环异常，手工为 `Django Urls`、`Notifications`、`Observers` 写懒加载既脆弱又跟不上代码迭代[[26]](https://developers.facebook.com/blog/post/2022/06/15/python-lazy-imports-with-cinder/)。
-- **治理收益与转向**：借助 Cinder 延迟导入，Instagram Server 实际加载模块数缩减约 12 倍（按 28,000 模块口径仅载入约 2,333 个，跳过约 25,667 个、占比 91.7%，见 `calc/19.py`），开发热重载耗时 p50 降约 70%、p90 降约 60%，大幅消除假性循环导入；其他服务与 CLI 内存省 20%–40%、启动最高提速 70%；ML 训练首批次 TTFB 最高缩短 40%、Jupyter 内核启动提速 20%[[26]](https://developers.facebook.com/blog/post/2022/06/15/python-lazy-imports-with-cinder/)[[27]](https://engineering.fb.com/2024/01/18/developer-tools/lazy-imports-cinder-machine-learning-meta/)。因 PEP 690 的全局隐式方案存在分裂社区风险被否决，社区最终经 PEP 810 的显式 `lazy` 与 72 B 代理对象将这一红利安全纳入 Python 3.15 主线[[19]](https://discuss.python.org/t/pep-690-lazy-imports-again/19661)[[21]](https://discuss.python.org/t/pep-810-explicit-lazy-imports/104131)。
+- **治理收益与转向**：借助 Cinder 延迟导入，Instagram Server 实际加载模块数缩减约 12 倍（按 28,000 模块口径仅载入约 2,333 个，跳过约 25,667 个、占比 91.7%，见 `calc/19.py`），开发热重载耗时 p50 降约 70%、p90 降约 60%，同步减少假性循环导入；其他服务与 CLI 内存省 20%–40%、启动最高提速 70%；ML 训练首批次 TTFB 最高缩短 40%、Jupyter 内核启动提速 20%[[26]](https://developers.facebook.com/blog/post/2022/06/15/python-lazy-imports-with-cinder/)[[27]](https://engineering.fb.com/2024/01/18/developer-tools/lazy-imports-cinder-machine-learning-meta/)。因 PEP 690 的全局隐式方案存在分裂社区风险被否决，社区最终经 PEP 810 的显式 `lazy` 与 72 B 代理对象将这一红利安全纳入 Python 3.15 主线[[19]](https://discuss.python.org/t/pep-690-lazy-imports-again/19661)[[21]](https://discuss.python.org/t/pep-810-explicit-lazy-imports/104131)。
 
 ### 5.3 【公开事故】Windows CPython 搜索路径劫持（CVE-2026-12003 与 CVE-2020-15801）：`VPATH` 标志文件回退与 `._pth` 失效（2020 年 7 月 / 2026 年 6 月）
 

@@ -91,7 +91,7 @@ struct _gil_runtime_state {
 
 `PyEval_SaveThread()` 与 `PyEval_RestoreThread()` 分别委托 `Python/pystate.c` 的 `_PyThreadState_Detach()` 和 `_PyThreadState_Attach()` 完成放锁与重取[[1]](https://github.com/python/cpython/blob/v3.15.3/Python/ceval_gil.c)。标准库 `socket.recv()`、`time.sleep()`、`os.read()` 与 NumPy 核心算子均依赖此契约。
 
-恰恰是"I/O 主动放锁 + 5 ms 超时抢占"的叠加，在混合负载进程中制造了护航效应（Convoy Effect）：
+恰恰是「I/O 主动放锁 + 5 ms 超时抢占」的叠加，在混合负载进程中制造了护航效应（Convoy Effect）：
 
 ![I/O 线程唤醒撞上 CPU 线程引发护航延迟](assets/13-gil-free-threading-subinterp/fig-03.svg)
 
@@ -202,7 +202,7 @@ GIL. To override this behavior and keep the GIL disabled (at your own risk),
 run with PYTHON_GIL=0 or -Xgil=0.
 ```
 
-由于 `_PyEval_DisableGIL()` 首行即检查 `if (enabled == INT_MAX) return 0;`，该回退在进程余生完全不可逆。依赖树中只要混入一个漏标的冷门 C 扩展，哪怕仅在懒加载路径触发一次导入，整个 `python3.15t` 进程便会永久退回单锁；而日志配置若静默吞掉 `RuntimeWarning`，故障就会演变为"多核吃不满却白交 CPU 与内存税"的隐蔽降级。逃生选项 `PYTHON_GIL=0` / `-X gil=0` 会把 `config->enable_gil` 置为 `_PyConfig_GIL_DISABLE` 跳过整个回退逻辑，仅适用于审计确认无共享全局态的受控验证，切勿对未知第三方扩展直接放行。
+由于 `_PyEval_DisableGIL()` 首行即检查 `if (enabled == INT_MAX) return 0;`，该回退在进程余生完全不可逆。依赖树中只要混入一个漏标的冷门 C 扩展，哪怕仅在懒加载路径触发一次导入，整个 `python3.15t` 进程便会永久退回单锁；而日志配置若静默吞掉 `RuntimeWarning`，故障就会演变为「多核吃不满却白交 CPU 与内存税」的隐蔽降级。逃生选项 `PYTHON_GIL=0` / `-X gil=0` 会把 `config->enable_gil` 置为 `_PyConfig_GIL_DISABLE` 跳过整个回退逻辑，仅适用于审计确认无共享全局态的受控验证，切勿对未知第三方扩展直接放行。
 
 ### 2.4 语义变化、`abi3t` 与 Amdahl 净加速边界
 
@@ -338,7 +338,7 @@ if missing_actions:
 ### 5.2 【公开事故】NumPy Free-Threading 多线程 ufunc 反向劣化：剥离 GIL 后三类隐蔽瓶颈现形（2025 年 12 月–2026 年 2 月）
 
 - **时间与组织**：2025 年 12 月 21 日由 NumPy 维护者 Nathan Goldbaum 开立 `numpy/numpy#30494`，至 2026 年 2 月 23 日联合 CPython 核心开发者 Kumar Aditya、Sam Gross 跨仓修复关闭[[26]](https://github.com/numpy/numpy/issues/30494)[[27]](https://github.com/python/cpython/issues/143057)[[28]](https://github.com/python/cpython/issues/144914)。
-- **现象**：循环执行 `np.sin`/`np.cos` 的 ufunc 负载在无 GIL 的 Free-Threaded Python 上运行，`ThreadPoolExecutor` 反而大幅慢于 `ProcessPoolExecutor`：Apple M3 上 Python 3.15t（10 轮内循环）多线程耗时 6.68 s 对比多进程 4.86 s；Apple M4 Pro（10 性能核、50 轮内循环）多线程耗时 9.37 s，接近多进程 4.74 s 的两倍[[26]](https://github.com/numpy/numpy/issues/30494)。
+- **现象**：循环执行 `np.sin`/`np.cos` 的 ufunc 负载在无 GIL 的 Free-Threaded Python 上运行，`ThreadPoolExecutor` 反而慢于 `ProcessPoolExecutor`：Apple M3 上 Python 3.15t（10 轮内循环）多线程耗时 6.68 s 对比多进程 4.86 s；Apple M4 Pro（10 性能核、50 轮内循环）多线程耗时 9.37 s，接近多进程 4.74 s 的两倍[[26]](https://github.com/numpy/numpy/issues/30494)。
 
 ![剥离 GIL 后三类隐蔽瓶颈浮出并被逐层拆解](assets/13-gil-free-threading-subinterp/fig-09.svg)
 

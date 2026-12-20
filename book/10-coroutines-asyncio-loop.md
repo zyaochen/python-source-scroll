@@ -104,13 +104,13 @@ LP64 标准构建下（CPython 3.15.3 结构，经 Python 3.14.7 `sys.getsizeof`
 | 10,000 并发 | 7.25 MiB | 39.06 MiB | 1.14 MiB | 78.12 GiB | 625.0 MiB | 86.2x |
 | 100,000 并发 | 72.48 MiB | 390.62 MiB | 11.44 MiB | 781.25 GiB | 6,250.0 MiB | 86.2x |
 
-### 1.3 `Future`/`Task` 状态机与 `task_step()` / `task_wakeup()` 驱动闭环
+### 1.3 `Future`/`Task` 状态机与 `task_step()` / `task_wakeup()` 驱动循环
 
 `Task` 继承 `Future`，借助三态枚举（`STATE_PENDING`、`STATE_CANCELLED`、`STATE_FINISHED`）与 `fut_blocking` 握手位连接协程与事件循环[[1]](https://github.com/python/cpython/blob/v3.15.3/Modules/_asynciomodule.c)。
 
 ![TaskObj 以 fut_blocking 握手与三态机驱动协程挂起唤醒](assets/10-coroutines-asyncio-loop/fig-03.svg)
 
-一次 `await fut` 挂起与唤醒走过五步闭环：
+一次 `await fut` 挂起与唤醒走过五步流程：
 
 1. **入队与进入（`task_step()`）**：`create_task()` 经 `task_call_step_soon()` 把 `TaskStepMethWrapper` 排入 `_ready`；执行时 `enter_task()` 设置线程级 `asyncio_running_task`，随后 `task_step_impl()` 调用 `PyIter_Send(coro, Py_None, &result)`（或遇 `task_must_cancel` 注入 `coro.throw(exc)`）。
 2. **`fut_blocking` 握手（`FutureIter_am_send_lock_held()`）**：遇到 `STATE_PENDING` 的 `Future` 时置 `fut_blocking = 1` 并返回 `PYGEN_NEXT` 使 `fut` 冒泡到 `Task`；若重复触发且 `fut_blocking` 已为 1，则抛 `RuntimeError("await wasn't used with future")`；若 `Future` 已完成则直接 `PYGEN_RETURN` 免挂起。
@@ -192,7 +192,7 @@ def _run_once(self):
 
 1. **`timeout = 0` 的非阻塞收割语义**：当 `self._ready` 非空时，循环并不会跳过 `self._selector.select()`，而是以 `timeout = 0` 发起一次非阻塞系统调用，把内核已经就绪的套接字事件收进队列，确保高负载回调期间网络收包仍能及时推进；若 `_ready` 为空且 `_scheduled` 存在未来定时器，则将 `timeout` 截断在 `MAXIMUM_SELECT_TIMEOUT = 24 * 3600`（86,400 s），规避部分平台 `epoll_wait`/`kevent` 对超大超时溢出的限制[[2]](https://github.com/python/cpython/blob/v3.15.3/Lib/asyncio/base_events.py)。
 2. **`end_time = now + max(self._clock_resolution, math.ulp(now))` 时钟抖动补偿**：在低分辨率时钟平台（例如部分虚拟化或 Windows 时钟）上，连续两次读取 `self.time()` 可能相等或差一个浮点最低有效位（ULP），加上时钟分辨率与 `math.ulp(now)` 的较大值，可避免已应触发的定时器白白多等一轮 `select()`。
-3. **`ntodo = len(self._ready)` 固定批次隔离**：循环体只弹出进入阶段五时队列中已有的 `ntodo` 个 `Handle`。如果某个协程执行 `await asyncio.sleep(0)` 或回调再次调用 `loop.call_soon()`，新 `Handle` 会排在 `ntodo` 之后，留到下一轮 `_run_once()` 做完 `select()` 之后再执行。这一设计以极低成本杜绝了"内存就绪任务无限自我续期饿死网络 I/O"的活锁。
+3. **`ntodo = len(self._ready)` 固定批次隔离**：循环体只弹出进入阶段五时队列中已有的 `ntodo` 个 `Handle`。如果某个协程执行 `await asyncio.sleep(0)` 或回调再次调用 `loop.call_soon()`，新 `Handle` 会排在 `ntodo` 之后，留到下一轮 `_run_once()` 做完 `select()` 之后再执行。这一设计以极低成本杜绝了「内存就绪任务无限自我续期饿死网络 I/O」的活锁。
 
 ### 2.2 定时器最小堆惰性取消、50% 压缩阈值与 `Handle` 内存成本
 
@@ -214,7 +214,7 @@ def _run_once(self):
 
 ### 3.1 协作式取消与 `task_num_cancels_requested` 计数器
 
-`asyncio` 取消本质上是协作式异常注入：`task.cancel(msg)` 在下一次恢复点向协程 `throw(CancelledError(msg))`[[16]](https://docs.python.org/3/library/asyncio-task.html)。Python 3.8 将 `CancelledError` 升为 `BaseException` 避免被 `except Exception:` 误吞；Python 3.11 在 `Modules/_asynciomodule.c:2591-2680` 引入整数计数 `task_num_cancels_requested` 与 `cancelling()`/`uncancel()` 区分嵌套取消归属[[1]](https://github.com/python/cpython/blob/v3.15.3/Modules/_asynciomodule.c)：`Task.cancel()` 先加计数并优先穿透取消 `task_fut_waiter`，失败才置 `task_must_cancel = 1`；结构化管理器把某次取消转为业务异常后调 `uncancel()` 减计数，归零时才清 `task_must_cancel`。业务代码清理后只需重抛 `CancelledError`，绝不私吞。
+`asyncio` 取消采用协作式异常注入：`task.cancel(msg)` 在下一次恢复点向协程 `throw(CancelledError(msg))`[[16]](https://docs.python.org/3/library/asyncio-task.html)。Python 3.8 将 `CancelledError` 升为 `BaseException` 避免被 `except Exception:` 误吞；Python 3.11 在 `Modules/_asynciomodule.c:2591-2680` 引入整数计数 `task_num_cancels_requested` 与 `cancelling()`/`uncancel()` 区分嵌套取消归属[[1]](https://github.com/python/cpython/blob/v3.15.3/Modules/_asynciomodule.c)：`Task.cancel()` 先加计数并优先穿透取消 `task_fut_waiter`，失败才置 `task_must_cancel = 1`；结构化管理器把某次取消转为业务异常后调 `uncancel()` 减计数，归零时才清 `task_must_cancel`。业务代码清理后只需重抛 `CancelledError`，绝不私吞。
 
 ### 3.2 `TaskGroup`（PEP 654）内部状态机与 Python 3.15 `TaskGroup.cancel()`
 
@@ -269,7 +269,7 @@ $$
 
 ![标准事件循环、uvloop、线程池与多进程的执行边界对照](assets/10-coroutines-asyncio-loop/fig-07.svg)
 
-然而 `uvloop` 依然是单线程协作事件循环：它加速的是"循环调度与 I/O 封装本身"，对用户代码里的同步阻塞调用和纯 Python CPU 计算毫无免疫力。真实服务需要按阻塞属性分流：
+然而 `uvloop` 依然是单线程协作事件循环：它加速的是「循环调度与 I/O 封装本身」，对用户代码里的同步阻塞调用和纯 Python CPU 计算毫无免疫力。真实服务需要按阻塞属性分流：
 
 ![异步 Python 服务按阻塞类型与并发规模选择卸载路径](assets/10-coroutines-asyncio-loop/fig-08.svg)
 
@@ -277,11 +277,11 @@ $$
 
 1. **放锁同步 I/O 或放锁 C 库 → 独立有界 `ThreadPoolExecutor`**：使用 `loop.run_in_executor(dedicated_pool, fn, *args)` 而非全部塞进默认的 `asyncio.to_thread()`。CPython 3.13+（含 3.15.3）默认执行器容量公式为 `min(32, (os.process_cpu_count() or 1) + 4)`——在 4 vCPU 亲和度容器里仅有 8 条线程。若慢查询与关键小操作共用默认池，队列满时只是把阻塞从事件循环转移到了线程池；此外取消等待 `to_thread()` 的协程不会终止底层正在阻塞的 OS 线程，线程资源仍被占到系统调用返回为止。
 2. **持 GIL 的纯 Python CPU 计算 → `ProcessPoolExecutor` / `InterpreterPoolExecutor` / 独立 Worker**：将纯 Python 分词、Pydantic 巨型对象校验或正则回溯塞进线程池，不仅无法利用多核，还会触发第 13 篇剖析的 5 ms GIL 护航效应，反向拉高事件循环线程重获 GIL 的延迟（详见 [PY-13](./13-gil-free-threading-subinterp.md)）。
-3. **跨语言调度参照**：对照 [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)，Go 运行时依靠 M:N GMP 调度器、可增长 2 KiB 协程栈、基于信号的异步抢占与内置 netpoller，让同步风格代码自动非阻塞并跨多核运行；CPython 的 `asyncio` 则是语言层无栈状态机叠加单线程显式 `await`，换取零侵入 C 栈兼容与极小内存基线，但把"不阻塞"与"选对卸载边界"的纪律留给了工程师。
+3. **跨语言调度参照**：对照 [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)，Go 运行时依靠 M:N GMP 调度器、可增长 2 KiB 协程栈、基于信号的异步抢占与内置 netpoller，让同步风格代码自动非阻塞并跨多核运行；CPython 的 `asyncio` 则是语言层无栈状态机叠加单线程显式 `await`，换取零侵入 C 栈兼容与极小内存基线，但把「不阻塞」与「选对卸载边界」的纪律留给了工程师。
 
 ### 4.3 Python 3.14/3.15 零侵入进程外 asyncio 自省与异步调用图
 
-过去排查线上"进程活得好好的，但某批异步请求永远卡住不返回"极为痛苦：传统 `py-spy` 或 `gdb` 只能看到事件循环停在 `epoll_wait` 上，无法还原成百上千个挂起在堆里的 `Task` 彼此谁在等谁。
+过去排查线上「进程活得好好的，但某批异步请求永远卡住不返回」极为痛苦：传统 `py-spy` 或 `gdb` 只能看到事件循环停在 `epoll_wait` 上，无法还原成百上千个挂起在堆里的 `Task` 彼此谁在等谁。
 
 Python 3.14 依托 PEP 768 确立的跨进程内存读取框架[[15]](https://peps.python.org/pep-0768/)，联合前文第 1.4 节的每线程任务链表重构，交付了零侵入的进程外异步诊断体系（`Modules/_asynciomodule.c:101-143`、`Modules/_remote_debugging/asyncio.c`、`Lib/asyncio/tools.py`）[[1]](https://github.com/python/cpython/blob/v3.15.3/Modules/_asynciomodule.c)[[7]](https://github.com/python/cpython/blob/v3.15.3/Lib/asyncio/tools.py)[[20]](https://docs.python.org/3/whatsnew/3.14.html)：
 

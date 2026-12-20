@@ -114,7 +114,7 @@ CPython 3.15.3 对终结期线程竞争设了两道硬闸[[2]](https://github.co
 
 ### 1.4 信号只能由主线程处理：`Modules/signalmodule.c` 源码拆解
 
-容器滚动发布时偶发"收到 `SIGTERM` 毫无反应，30 s 后被 `SIGKILL` 强杀"，常源于 CPython 的主线程信号约束。POSIX 允许内核把异步信号投递给进程内任意未屏蔽该信号的 OS 线程，但 Python 字节码与回调均非异步信号安全，因此 `Modules/signalmodule.c` 规定：所有 Python 信号处理器只在主解释器主线程的安全点运行[[3]](https://github.com/python/cpython/blob/v3.15.3/Modules/signalmodule.c)[[13]](https://docs.python.org/3/library/signal.html)。
+容器滚动发布时偶发「收到 `SIGTERM` 毫无反应，30 s 后被 `SIGKILL` 强杀」，常源于 CPython 的主线程信号约束。POSIX 允许内核把异步信号投递给进程内任意未屏蔽该信号的 OS 线程，但 Python 字节码与回调均非异步信号安全，因此 `Modules/signalmodule.c` 规定：所有 Python 信号处理器只在主解释器主线程的安全点运行[[3]](https://github.com/python/cpython/blob/v3.15.3/Modules/signalmodule.c)[[13]](https://docs.python.org/3/library/signal.html)。
 
 ![POSIX 信号异步置位但仅在主线程安全点投递执行](assets/15-threading-multiprocessing-fork/fig-03.svg)
 
@@ -135,7 +135,7 @@ CPython 3.15.3 对终结期线程竞争设了两道硬闸[[2]](https://github.co
 
 单线程脚本里运行顺畅的 `os.fork()`，一进微服务便成为最难排查的随机死锁源。根源刻在 POSIX.1-2017 `fork()` 规范中[[18]](https://pubs.opengroup.org/onlinepubs/9699919799/functions/fork.html)：多线程进程调用 `fork()` 后，子进程完整复制父进程的虚拟内存与全部互斥锁状态位，但只保留调用 `fork()` 的那一条线程；在调用 `exec` 之前，子进程仅允许执行异步信号安全函数。
 
-其直接后果是双重的：若父进程另一线程恰在 `fork()` 瞬间持有某把锁，子进程便永久继承这把"锁主已蒸发"的死锁（父线程几微秒后的 `unlock()` 只改写父进程私有页）；即便强行把锁清零，被截断线程写到一半的链表、连接池或哈希表也会在子进程演变为断裂指针与段错误[[19]](https://pythonspeed.com/articles/python-multiprocessing/)。现代 Python 进程中，只要引入 OTel 探针、gRPC、OpenBLAS/OpenMP 或对 `multiprocessing.Queue` 调过一次 `put()`，进程后台就已处于多线程状态。
+其直接后果是双重的：若父进程另一线程恰在 `fork()` 瞬间持有某把锁，子进程便永久继承这把「锁主已蒸发」的死锁（父线程几微秒后的 `unlock()` 只改写父进程私有页）；即便强行把锁清零，被截断线程写到一半的链表、连接池或哈希表也会在子进程演变为断裂指针与段错误[[19]](https://pythonspeed.com/articles/python-multiprocessing/)。现代 Python 进程中，只要引入 OTel 探针、gRPC、OpenBLAS/OpenMP 或对 `multiprocessing.Queue` 调过一次 `put()`，进程后台就已处于多线程状态。
 
 ### 2.2 CPython 的自救边界：`PyOS_BeforeFork` 与 `PyOS_AfterFork_Child` 源码剖析
 
@@ -212,7 +212,7 @@ def _get_platform_default_context():
 
 ### 3.2 `Lib/multiprocessing/forkserver.py` 源码拆解：认证控制口、`SCM_RIGHTS` 与预加载
 
-`forkserver` 将"多线程业务父进程"与"执行 `fork()` 的母进程"物理拆开。对照 CPython 3.15.3 `Lib/multiprocessing/forkserver.py`[[7]](https://github.com/python/cpython/blob/v3.15.3/Lib/multiprocessing/forkserver.py)：
+`forkserver` 将「多线程业务父进程」与「执行 `fork()` 的母进程」物理拆开。对照 CPython 3.15.3 `Lib/multiprocessing/forkserver.py`[[7]](https://github.com/python/cpython/blob/v3.15.3/Lib/multiprocessing/forkserver.py)：
 
 ![forkserver 靠单线程母进程隔离多线程锁污染](assets/15-threading-multiprocessing-fork/fig-06.svg)
 
@@ -295,7 +295,7 @@ def put(self, obj, block=True, timeout=None):
 | 64.0 MiB | 256.0 MiB（4.0×） | 64.0 MiB（1.0×） | 1,024 次 | 52.08 ms | 0.05 ms | 1,041.7× |
 | 256.0 MiB | 1,024.0 MiB（4.0×） | 256.0 MiB（1.0×） | 4,096 次 | 208.33 ms | 0.05 ms | 4,166.7× |
 
-容器落地需同步注意两点：Docker 默认 `/dev/shm` 上限仅 64 MiB，写穿会收到 `SIGBUS` 而非 `MemoryError`，且 tmpfs 页计入容器 cgroup `memory.current`；`SharedMemory` 本身无锁，推荐用"预分配槽位环 + 有界 `Queue` 传槽位号"完成无锁所有权交接。
+容器落地需同步注意两点：Docker 默认 `/dev/shm` 上限仅 64 MiB，写穿会收到 `SIGBUS` 而非 `MemoryError`，且 tmpfs 页计入容器 cgroup `memory.current`；`SharedMemory` 本身无锁，推荐用「预分配槽位环 + 有界 `Queue` 传槽位号」完成无锁所有权交接。
 
 ![多进程并发按线程态、数据体量与隔离需求逐层选型](assets/15-threading-multiprocessing-fork/fig-08.svg)
 
@@ -341,7 +341,7 @@ if __name__ == '__main__':
     p.join()                      # 子进程无限空等屏障
 ```
 
-- **机制对照与处置**：父进程首次调用 `foo()` 时 `libgomp` 初始化全局线程池与内部屏障，`fork()` 后子进程继承"线程池已就绪但零工作线程存活"的损坏态。gRPC Python 自 v1.6 引入 C 核心后台线程后完全同理：官方仅推荐在 `fork()` 后创建 Channel，或同时设 `GRPC_ENABLE_FORK_SUPPORT=true` 与 `GRPC_POLL_STRATEGY=poll`/`epoll1`[[30]](https://github.com/grpc/grpc/blob/master/doc/fork_support.md)。工程上应统一用 `forkserver`（预加载不触发计算/建连）或 `spawn`，把线程池、CUDA 与 RPC 初始化严格延后至 Worker 内部。
+- **机制对照与处置**：父进程首次调用 `foo()` 时 `libgomp` 初始化全局线程池与内部屏障，`fork()` 后子进程继承「线程池已就绪但零工作线程存活」的损坏态。gRPC Python 自 v1.6 引入 C 核心后台线程后完全同理：官方仅推荐在 `fork()` 后创建 Channel，或同时设 `GRPC_ENABLE_FORK_SUPPORT=true` 与 `GRPC_POLL_STRATEGY=poll`/`epoll1`[[30]](https://github.com/grpc/grpc/blob/master/doc/fork_support.md)。工程上应统一用 `forkserver`（预加载不触发计算/建连）或 `spawn`，把线程池、CUDA 与 RPC 初始化严格延后至 Worker 内部。
 
 ### 5.3 【公开事故】CPython `multiprocessing.shared_memory`：`resource_tracker` 误删独立进程活内存段（2019–2024 年）
 

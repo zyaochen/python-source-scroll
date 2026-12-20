@@ -159,7 +159,7 @@ struct _qsbr_pad {
 
 ![QSBR 靠奇数写序号与静默态打卡护住无锁读释放](assets/14-brc-qsbr-critical-sections/fig-04.svg)
 
-一次完整的 QSBR 宽限期闭环包含四步[[6]](https://github.com/python/cpython/blob/v3.15.3/Python/qsbr.c)[[16]](https://github.com/python/cpython/blob/v3.15.3/Python/pystate.c)：
+一次完整的 QSBR 宽限期周期包含四步[[6]](https://github.com/python/cpython/blob/v3.15.3/Python/qsbr.c)[[16]](https://github.com/python/cpython/blob/v3.15.3/Python/pystate.c)：
 
 1. **读端零锁、安全点统一打卡**：无锁读路径不碰 QSBR 计数器；线程抵达字节码回边或调用返回的 `check_periodics()` 时调用 `_Py_qsbr_quiescent_state()`，以 acquire 读 `shared->wr_seq` 并 release 写入本线程 `qsbr->seq`，宣告此刻不再持有无保护共享裸指针。
 2. **Detach 即离线免拖累**：`_PyThreadState_Detach()` 调 `_Py_qsbr_detach()` 写 `QSBR_OFFLINE`（0），`_PyThreadState_Attach()` 调 `_Py_qsbr_attach()` 以 `seq_cst` 写回当前 `wr_seq`，使 I/O 阻塞线程不拖慢宽限期。
@@ -168,7 +168,7 @@ struct _qsbr_pad {
 
 ### 2.3 延迟推进三阈值、4 KiB 块与 `mimalloc` 页协同
 
-为降低多核写 `shared->wr_seq` 争用，`Objects/obmalloc.c` 引入延迟推进与 4096 B 块式队列。值得注意的是，`InternalDocs/qsbr.md` 仍写着旧值 `10`[[8]](https://github.com/python/cpython/blob/v3.15.3/InternalDocs/qsbr.md)，而 CPython 3.15.3 源码 `Objects/obmalloc.c`（第 136 行与第 1346–1432 行）在吸收 `gh-132519` 教训后已演进为三阈值协同[[9]](https://github.com/python/cpython/blob/v3.15.3/Objects/obmalloc.c)[[27]](https://github.com/python/cpython/issues/132519)：
+为降低多核写 `shared->wr_seq` 争用，`Objects/obmalloc.c` 引入延迟推进与 4096 B 块式队列。需要留意的是，`InternalDocs/qsbr.md` 仍写着旧值 `10`[[8]](https://github.com/python/cpython/blob/v3.15.3/InternalDocs/qsbr.md)，而 CPython 3.15.3 源码 `Objects/obmalloc.c`（第 136 行与第 1346–1432 行）在吸收 `gh-132519` 教训后已演进为三阈值协同[[9]](https://github.com/python/cpython/blob/v3.15.3/Objects/obmalloc.c)[[27]](https://github.com/python/cpython/issues/132519)：
 
 ```c
 // Objects/obmalloc.c (CPython 3.15.3, Py_GIL_DISABLED)
@@ -236,7 +236,7 @@ typedef struct PyCriticalSection2 {
 
 临界区破环依赖三项协同[[11]](https://github.com/python/cpython/blob/v3.15.3/Python/critical_section.c)[[16]](https://github.com/python/cpython/blob/v3.15.3/Python/pystate.c)：
 1. **无争用不挂起**：内层锁空闲时 `PyMutex_LockFast()` 直接成功，不反复释放再重取外层锁。
-2. **真阻塞全栈挂起**：一旦内层 `PyMutex_Lock()` 需泊车或触发阻塞 I/O，底层进入 `detach_thread()` 调用 `_PyCriticalSection_SuspendAll(tstate)`，沿 `tstate->critical_section` 释放全部活跃外层锁并标上 `INACTIVE`（`0x1`），强行打断"持有并等待"死锁环。
+2. **真阻塞全栈挂起**：一旦内层 `PyMutex_Lock()` 需泊车或触发阻塞 I/O，底层进入 `detach_thread()` 调用 `_PyCriticalSection_SuspendAll(tstate)`，沿 `tstate->critical_section` 释放全部活跃外层锁并标上 `INACTIVE`（`0x1`），强行打断「持有并等待」死锁环。
 3. **唤醒与弹栈仅恢复栈顶**：`_PyThreadState_Attach()` 与 `_PyCriticalSection_Pop()` 见栈顶带 `0x1` 位时调用 `_PyCriticalSection_Resume()`，只重取当前最顶层锁并清 `0x1` 位，按 LIFO 逐层归位。
 4. **双锁按地址升序**：`dict.update(other)`、`list.extend(other)` 等需同时锁两对象时，调用 `Py_BEGIN_CRITICAL_SECTION2(a, b)`（及 Python 3.14 新增的 `Py_BEGIN_CRITICAL_SECTION2_MUTEX(m1, m2)`[[18]](https://docs.python.org/3/c-api/synchronization.html)），先判断 `m1 == m2` 退化为单锁，否则按 `(uintptr_t)m1 < (uintptr_t)m2` 排序加锁、反序解锁，杜绝 AB-BA 死锁[[12]](https://github.com/python/cpython/blob/v3.15.3/Include/internal/pycore_critical_section.h)。
 

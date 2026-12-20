@@ -33,7 +33,7 @@
 
 ### 1.1 `PyListObject` 双块结构与空闲列表
 
-Python 里的 `list` 本质上是一段可动态伸缩的对象指针数组，而非链表。在 LP64 标准构建（`!Py_GIL_DISABLED`）下，CPython 3.15.3 将其头部定义于 `Include/cpython/listobject.h`[[2]](https://github.com/python/cpython/blob/v3.15.3/Include/cpython/listobject.h)：
+Python 里的 `list` 是一段可动态伸缩的对象指针数组，而非链表。在 LP64 标准构建（`!Py_GIL_DISABLED`）下，CPython 3.15.3 将其头部定义于 `Include/cpython/listobject.h`[[2]](https://github.com/python/cpython/blob/v3.15.3/Include/cpython/listobject.h)：
 
 ```c
 // Include/cpython/listobject.h (CPython 3.15.3)
@@ -77,7 +77,7 @@ if (newsize == 0)
 | CPython 3.15.3（$`\approx 1.125\times`$） | 86 次 | 8,445,096（64.43 MiB） | 8.45 次 | 5.31%（56,084 槽） | 11.11%（1,179,652 槽） |
 | 经典 2 倍扩张（起始 4 槽） | 19 次 | 1,048,572（8.00 MiB） | 1.05 次 | 4.63%（48,576 槽） | 50.00%（2,097,152 槽） |
 
-Python 进程常驻大量中小型列表，把最坏闲置压死在 11.11%（对比 2 倍扩张的 50.0%）比省下几次 `realloc` 更利好整体 RSS；且现代分配器（如 Linux `mremap`）常可原地扩展而大幅摊薄搬移开销。对尾延迟敏感的百万级构造，优先使用推导式或预分配规避单次 8 MiB 重分配毛刺。
+Python 进程常驻大量中小型列表，把最坏闲置压死在 11.11%（对比 2 倍扩张的 50.0%）比省下几次 `realloc` 更利好整体 RSS；且现代分配器（如 Linux `mremap`）常可原地扩展，进一步摊薄搬移开销。对尾延迟敏感的百万级构造，优先使用推导式或预分配规避单次 8 MiB 重分配毛刺。
 
 ### 1.3 缩容条件、`LIST_SMALL_ALLOCATED = 32` 止抖与重入安全
 

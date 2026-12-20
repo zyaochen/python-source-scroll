@@ -229,7 +229,7 @@ PyUnstable_SetImmortal(PyObject *op)
 ### 2.3 永生化的隐性税：约 2% 热路径分支与意外永生泄漏边界
 
 永生对象伴随两项明确成本边界：
-- **热路径 CPU 税（约 2%）**：`Py_INCREF` / `Py_DECREF` 每次调用增加一次比较跳转。PEP 683 朴素实现初版令 `pyperformance` 减速约 4%，经寄存器分配调优与 3.14 `LOAD_CONST_IMMORTAL` 拆分后压入 2022 Language Summit 约定的约 2% 回归门槛内——用 2% 单核成本换取多进程 CoW 大幅节余与多核零乒乓基建[[10]](https://peps.python.org/pep-0683/)[[23]](https://engineering.fb.com/2023/08/15/developer-tools/immortal-objects-for-python-instagram-meta/)。
+- **热路径 CPU 税（约 2%）**：`Py_INCREF` / `Py_DECREF` 每次调用增加一次比较跳转。PEP 683 朴素实现初版令 `pyperformance` 减速约 4%，经寄存器分配调优与 3.14 `LOAD_CONST_IMMORTAL` 拆分后压入 2022 Language Summit 约定的约 2% 回归门槛内——用 2% 单核成本换取多进程 CoW 页共享节余与多核零乒乓基建[[10]](https://peps.python.org/pep-0683/)[[23]](https://engineering.fb.com/2023/08/15/developer-tools/immortal-objects-for-python-instagram-meta/)。
 - **动态永生等于放弃回收**：`_Py_SetImmortal(op)` 立即调用 `_PyObject_GC_UNTRACK(op)` 摘出循环 GC，且后续 `Py_DECREF` 均为空操作[[3]](https://github.com/python/cpython/blob/v3.15.3/Objects/object.c)。若扩展误将请求期临时对象传给 `PyUnstable_SetImmortal()`，对象及其强引用子图将永久钉死在堆中直至进程退出。对于无 GIL 下高频跨线程读取、但仍需回收的模块/函数/类型对象，CPython 提供延迟引用计数（`PyUnstable_Object_EnableDeferredRefcount()`，在 `ob_ref_shared` 预加 `_Py_REF_DEFERRED = PY_SSIZE_T_MAX / 8` 交由追踪 GC 回收）作为中间解[[3]](https://github.com/python/cpython/blob/v3.15.3/Objects/object.c)（见 [PY-14](./14-brc-qsbr-critical-sections.md)）。
 
 ---
@@ -407,7 +407,7 @@ class ManagedFD:
 - **根因两层剥离**：
   1. **循环 GC 改写 `PyGC_Head`**：每轮循环 GC 扫描存活对象时修改前置 `PyGC_Head`，令共享物理页大面积触发 Linux CoW 复制。Instagram 早期一度全局禁用循环 GC（靠周期重启进程消化循环泄漏），但发版中一旦意外引入新循环引用就会触发内存失控[[24]](https://github.com/python/cpython/issues/75739)。
   2. **只读访问改写 `ob_refcnt`**：即便用 `gc.freeze()` 将预加载对象迁入 `permanent_generation` 跳过循环 GC，请求读取共享缓存、`None`/`True`/`False` 与静态类型仍不停改写 `ob_refcnt`，持续触发第二波 CoW 缺页[[23]](https://engineering.fb.com/2023/08/15/developer-tools/immortal-objects-for-python-instagram-meta/)。
-- **修复与演进**：先推动 Python 3.7 合入 `gc.freeze()` 堵住 `PyGC_Head` 写脏页，再在 Instagram 内部生产环境部署验证并向 Python 3.12 贡献 PEP 683 永生对象——经寄存器分配调优将热路径回归压至约 2% 内，大幅抬升集群共享内存、压低单机私有内存，并同时为 PEP 684 / PEP 703 扫清跨核计数竞态障碍。
+- **修复与演进**：先推动 Python 3.7 合入 `gc.freeze()` 堵住 `PyGC_Head` 写脏页，再在 Instagram 内部生产环境部署验证并向 Python 3.12 贡献 PEP 683 永生对象——经寄存器分配调优将热路径回归压至约 2% 内，抬升集群共享内存并压低单机私有内存，并同时为 PEP 684 / PEP 703 扫清跨核计数竞态障碍。
 
 ### 5.2 【公开事故】Enthought 与 CPython `ThreadPoolExecutor` 单线程自锁：GC 弱引用回调重入 `queue.Queue` 非可重入锁（2014 年 3 月–2018 年 1 月）
 

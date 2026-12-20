@@ -33,7 +33,7 @@
 
 ### 1.1 定长 16 位 `_Py_CODEUNIT`、`EXTENDED_ARG` 与 245 个操作码分区
 
-经过 [PY-05](./05-peg-parser-ast-compiler.md) 阐述的 PEG 解析与 CFG 编译后，源码沉淀为 `PyCodeObject` 中的自适应字节码数组 `co_code_adaptive`。自 Python 3.6 切为定长字码（wordcode）以来，CPython 3.15.3 在 `Include/internal/pycore_structs.h` 将每个代码单元锁定为 2 B 联合体 `_Py_CODEUNIT`[[1]](https://github.com/python/cpython/blob/v3.15.3/InternalDocs/interpreter.md)：
+经过 [PY-05](./05-peg-parser-ast-compiler.md) 阐述的 PEG 解析与 CFG 编译后，源码编译为 `PyCodeObject` 中的自适应字节码数组 `co_code_adaptive`。自 Python 3.6 切为定长字码（wordcode）以来，CPython 3.15.3 在 `Include/internal/pycore_structs.h` 将每个代码单元锁定为 2 B 联合体 `_Py_CODEUNIT`[[1]](https://github.com/python/cpython/blob/v3.15.3/InternalDocs/interpreter.md)：
 
 ```c
 // Include/internal/pycore_structs.h (CPython 3.15.3)
@@ -148,7 +148,7 @@ inst(LOAD_FAST_BORROW_LOAD_FAST_BORROW, ( -- value1, value2)) {
 
 可特化指令后方在 `co_code_adaptive` 中预留若干清零的 2 B `CACHE` 槽位，存放退避计数、版本号或槽偏移。误执行 `CACHE` 会直接触发 `Py_FatalError("Executing a cache.")`（`Python/bytecodes.c:6062`），每条带缓存指令靠 `JUMPBY(n)` 跳过缓存区，`marshal` 序列化 `.pyc` 时忽略运行期填入的缓存字节以保持跨端序一致[[1]](https://github.com/python/cpython/blob/v3.15.3/InternalDocs/interpreter.md)。自适应特化与 JIT 展开见 [PY-07](./07-adaptive-specializer-jit.md)。
 
-虚拟机入口 `_PyEval_EvalFrame()` 保留了 Python 3.6 PEP 523 的可插拔钩子 `interp->eval_frame`[[19]](https://peps.python.org/pep-0523/)。一旦旧式调试器（如 `pydevd`）或外部 JIT 替换了该指针，`CALL_PY_EXACT_ARGS` 中的 `_CHECK_PEP_523` 护栏便主动去优化，放弃第 2 章的内联调用快路径，令每次 Python 调用重回 C 栈钩子；Python 3.12+ 应改用 PEP 669 `sys.monitoring`（见 [PY-22](./22-monitoring-tachyon-debugging.md)）。
+虚拟机入口 `_PyEval_EvalFrame()` 保留了 Python 3.6 PEP 523 的可插拔钩子 `interp->eval_frame`[[19]](https://peps.python.org/pep-0523/)。一旦旧式调试器（如 `pydevd`）或外部 JIT 替换了该指针，`CALL_PY_EXACT_ARGS` 中的 `_CHECK_PEP_523` 护栏便主动去优化，放弃无 C 栈递归的栈帧内联快路径，令每次 Python 调用重回 C 栈钩子；Python 3.12+ 应改用 PEP 669 `sys.monitoring`（见 [PY-22](./22-monitoring-tachyon-debugging.md)）。
 
 ---
 
