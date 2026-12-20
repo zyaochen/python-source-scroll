@@ -1,8 +1,11 @@
 {
-  "prefix": "PY",
   "title": "Python 源码长卷",
+  "repo": "python-source-scroll",
+  "github_user": "zyaochen",
+  "author": "chenziyao",
+  "description": "Python 源码长卷：对象模型、字节码虚拟机、JIT、异步、无 GIL、内存回收与扩展生态的 22 篇手绘演进读本",
+  "prefix": "PY",
   "stages": [
-    "索引",
     "对象与容器",
     "编译与虚拟机",
     "语言机制与异步",
@@ -10,20 +13,9 @@
     "内存与回收",
     "生态、扩展与诊断"
   ],
-  "nav_stages": [
-    "对象与容器",
-    "编译与虚拟机",
-    "语言机制与异步",
-    "并发与并行",
-    "内存与回收",
-    "生态、扩展与诊断"
-  ],
-  "index_slugs": [],
   "min_chars": 20000,
   "max_chars": 48000,
   "min_figs": 8,
   "min_refs": 15,
-  "min_runbook_items": 8,
-  "max_inline_bold": 3,
-  "max_contrast": 3
+  "min_runbook_items": 8
 }

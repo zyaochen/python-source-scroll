@@ -2,7 +2,7 @@
 # Local preview: pip install -r docs-site/requirements.txt && mkdocs serve
 site_name: Python 源码长卷
 site_url: https://zyaochen.github.io/python-source-scroll/
-site_description: 从 ownership 到 borrow checker 的手绘 Rust 源码演进长卷
+site_description: 从 PyObject 到无 GIL 与 Copy-and-Patch JIT 的 CPython 3.15.3 手绘源码演进长卷
 repo_url: https://github.com/zyaochen/python-source-scroll
 repo_name: zyaochen/python-source-scroll
 edit_uri: blob/main/book/
@@ -76,14 +76,14 @@ extra:
   katex: true
   repo_prefix: "book"
   # One entry per stage in book.json, in reading order: "stage: section title in the nav".
-  # The README.md (RS-00) is a top-level index; hooks.py keeps it outside the stage list.
+  # The README.md (PY-00) is a top-level index; hooks.py keeps it outside the stage list.
   nav_stages:
-    所有权与借用: 所有权与借用 · move、borrow、lifetime、Edition
-    类型与容器: 类型与容器 · Vec、HashMap、trait、泛型
-    语言机制: 语言机制 · 闭包、async、Pin、executor
-    并发与同步: 并发与同步 · Send/Sync、Mutex、atomic、TLS
-    内存与不安全: 内存与不安全 · allocator、Box/Rc/Arc、裸指针
-    编译器与规格: 编译器与规格 · MIR、borrowck、Cargo、宏
+    对象与容器: 对象与容器 · PyObject、str、list、dict
+    编译与虚拟机: 编译与虚拟机 · PEG、ceval、特化 JIT、Vectorcall
+    语言机制与异步: 语言机制与异步 · 生成器、asyncio、HAMT、元类与注解
+    并发与并行: 并发与并行 · GIL、Free-Threading、QSBR、fork
+    内存与回收: 内存与回收 · 引用计数、增量 GC、pymalloc/mimalloc
+    生态、扩展与诊断: 生态、扩展与诊断 · import、C API/abi3t、uv、Tachyon
   social:
     - icon: fontawesome/brands/github
       link: https://github.com/zyaochen
