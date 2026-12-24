@@ -22,13 +22,6 @@ Python 走过三十多年，真正支撑其从脚本语言变成 AI 与后端基
 
 全书规模：22 篇正文 + 1 篇总览索引、199 张手绘 SVG（每篇 9 张 + 本篇总览 1 张）、66 起公开事故、22 份可复算 Python 算例脚本、658 条一手引用。全书已按篇完成独立事实核查与源码回填。
 
-与兄弟书的分工（按需跳转，不重复展开）：
-
-- [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)：Go 1.26.1 运行时、GMP 调度器、Green Tea GC 与工具链源码长卷。
-- [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/)：Rust 1.91.1 所有权、借用检查、async/Pin、并发内存序与过程宏源码长卷。
-- [SRE-Runtime](https://zyaochen.github.io/sre-runtime/)：多语言线上服务运行时治理（含 [03 Python/Node 内存与 GC](https://zyaochen.github.io/sre-runtime/03-python-node-memory-gc/)、[06 事件循环与 GIL](https://zyaochen.github.io/sre-runtime/06-event-loop-async-gil/)）。
-- [SRE-System](https://zyaochen.github.io/sre-system/)：OS 内核、CPU 缓存、虚拟内存与网络层性能排障。
-
 ## 阅读路线（三种入口）
 
 1. **想搞清 Python 为什么慢、哪里耗内存，如何写高性能代码**：按顺序读 [PY-01](./01-pyobject-type-descriptor.md) → [PY-02](./02-int-float-str-bytes.md) → [PY-03](./03-list-tuple-deque.md) → [PY-04](./04-dict-set-frozendict.md) → [PY-06](./06-ceval-frames-bytecode.md) → [PY-07](./07-adaptive-specializer-jit.md) → [PY-08](./08-functions-closures-vectorcall.md)。
@@ -78,13 +71,6 @@ Python 走过三十多年，真正支撑其从脚本语言变成 AI 与后端基
 
 - 陈儒《Python 源码剖析》、Anthony Shaw《CPython Internals》以及 CPython Developer's Guide / `InternalDocs/` 构成了本书的架构地图；
 - Faster CPython、PEP 703 Free-Threading、Meta/Instagram、Cloudflare、Rippling、Zapier、BetterUp、Astral、Pydantic 与 PyO3 等团队的公开源码、PEP 与事故复盘提供了大量一手工程证据。
-
-相关兄弟书：
-
-- [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)：Go 1.26.1 运行时、调度器、GC 与工具链源码长卷。
-- [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/)：Rust 1.91.1 所有权、借用检查、异步与编译器源码长卷。
-- [SRE-Runtime](https://zyaochen.github.io/sre-runtime/)：多语言线上运行时治理与排障清单。
-- [SRE-System](https://zyaochen.github.io/sre-system/)：操作系统、CPU 缓存、虚拟内存与网络层性能排障。
 
 ---
 

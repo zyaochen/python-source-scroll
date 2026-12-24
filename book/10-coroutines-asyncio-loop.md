@@ -277,7 +277,7 @@ $$
 
 1. **放锁同步 I/O 或放锁 C 库 → 独立有界 `ThreadPoolExecutor`**：使用 `loop.run_in_executor(dedicated_pool, fn, *args)` 而非全部塞进默认的 `asyncio.to_thread()`。CPython 3.13+（含 3.15.3）默认执行器容量公式为 `min(32, (os.process_cpu_count() or 1) + 4)`——在 4 vCPU 亲和度容器里仅有 8 条线程。若慢查询与关键小操作共用默认池，队列满时只是把阻塞从事件循环转移到了线程池；此外取消等待 `to_thread()` 的协程不会终止底层正在阻塞的 OS 线程，线程资源仍被占到系统调用返回为止。
 2. **持 GIL 的纯 Python CPU 计算 → `ProcessPoolExecutor` / `InterpreterPoolExecutor` / 独立 Worker**：将纯 Python 分词、Pydantic 巨型对象校验或正则回溯塞进线程池，不仅无法利用多核，还会触发第 13 篇剖析的 5 ms GIL 护航效应，反向拉高事件循环线程重获 GIL 的延迟（详见 [PY-13](./13-gil-free-threading-subinterp.md)）。
-3. **跨语言调度参照**：对照 [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)，Go 运行时依靠 M:N GMP 调度器、可增长 2 KiB 协程栈、基于信号的异步抢占与内置 netpoller，让同步风格代码自动非阻塞并跨多核运行；CPython 的 `asyncio` 则是语言层无栈状态机叠加单线程显式 `await`，换取零侵入 C 栈兼容与极小内存基线，但把「不阻塞」与「选对卸载边界」的纪律留给了工程师。
+3. **跨语言调度参照**：对照 Go 运行时：Go 依靠 M:N GMP 调度器、可增长 2 KiB 协程栈、基于信号的异步抢占与内置 netpoller，让同步风格代码自动非阻塞并跨多核运行；CPython 的 `asyncio` 则是语言层无栈状态机叠加单线程显式 `await`，换取零侵入 C 栈兼容与极小内存基线，但把「不阻塞」与「选对卸载边界」的纪律留给了工程师。
 
 ### 4.3 Python 3.14/3.15 零侵入进程外 asyncio 自省与异步调用图
 
@@ -359,10 +359,6 @@ Python 3.14 依托 PEP 768 确立的跨进程内存读取框架[[15]](https://pe
   - [PY-16｜内存与回收｜引用计数、永生对象、弱引用与析构陷阱](./16-refcount-immortal-weakref.md) — 弱引用与析构回调为何会引发 `create_task()` 悬空回收。
   - [PY-17｜内存与回收｜循环垃圾回收：从三代分代到增量 GC 与无 GIL 停顿](./17-cyclic-gc-incremental.md) — 孤立任务引用环何时被循环 GC 扫除以及增量 GC 停顿控制。
   - [PY-22｜生态、扩展与诊断｜PEP 669 零开销监控、Tachyon 采样剖析与进程外调试](./22-monitoring-tachyon-debugging.md) — PEP 768 远程内存读取与 Tachyon `--async-aware` 采样架构。
-- **兄弟系列在线对照**：
-  - [SRE-Runtime · 06 事件循环、协程与 GIL 并发陷阱](https://zyaochen.github.io/sre-runtime/06-event-loop-async-gil/) — 跨 Python / Node.js 运行时的线上事件循环尾延迟与 SLO 治理视角。
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/) — 对照 Go 有栈协程、M:N GMP 调度器与内置 netpoller 模型。
-  - [SRE-System](https://zyaochen.github.io/sre-system/) — `epoll` / `kqueue` 内核就绪队列、非阻塞套接字与上下文切换底层成本。
 
 ## 参考文献
 

@@ -312,7 +312,7 @@ typedef struct {
 3. **纯 Python CPU 密集、可按消息拆分且希冀规避全堆竞态 → `InterpreterPoolExecutor`**：享受近似进程的隔离与远低于 `spawn` 的内存占用，大只读数据改走 `memoryview`，上线前逐一核验核心扩展的 `Py_MOD_PER_INTERPRETER_GIL_SUPPORTED`。
 4. **依赖老旧不可信 C 扩展或要求强崩溃隔离 → `multiprocessing`（`forkserver` / `spawn`）**：利用 OS 进程边界兜底段错误与内存泄漏（`fork` 死锁机制见 [PY-15](./15-threading-multiprocessing-fork.md)）。
 
-横向对照 [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)：Go 依靠原生 M:N GMP 调度与并发三色 GC 从零避开全局锁与引用计数争用，但在 CGO 跨界时同样付出较高切换成本；CPython 则受制于三十年引用计数与直访 `PyObject` 的 C API 历史，因此以 16 B 对象头扩张、偏向引用计数与 `abi3t` 不透明化换取平滑演进。
+与 Go 对照：Go 依靠原生 M:N GMP 调度与并发三色 GC 从零避开全局锁与引用计数争用，但在 CGO 跨界时同样付出较高切换成本；CPython 则受制于三十年引用计数与直访 `PyObject` 的 C API 历史，因此以 16 B 对象头扩张、偏向引用计数与 `abi3t` 不透明化换取平滑演进。
 
 ---
 
@@ -397,10 +397,6 @@ if missing_actions:
   - [PY-18｜内存与回收｜内存分配器：pymalloc 三层池、mimalloc 切换与 RSS 留存](./18-pymalloc-mimalloc-arenas.md) — `mimalloc` 如何支撑无 GIL 多核分配。
   - [PY-20｜生态、扩展与诊断｜C API、Stable ABI（abi3 / abi3t）、Buffer 协议与 Rust/C++ 扩展](./20-c-api-abi3-pyo3-extensions.md) — PEP 803 `abi3t` 与 PyO3/Cython 无 GIL 适配细节。
   - [PY-22｜生态、扩展与诊断｜PEP 669 零开销监控、Tachyon 采样剖析与进程外调试](./22-monitoring-tachyon-debugging.md) — Python 3.15 Tachyon `--mode gil` 采样原理。
-- **兄弟系列在线对照**：
-  - [SRE-Runtime · 06 事件循环、协程与 GIL 并发陷阱](https://zyaochen.github.io/sre-runtime/06-event-loop-async-gil/) — 线上服务级 SLO 与混合并发治理视角。
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/) — 对照无全局锁的 GMP 调度器与并发 GC 架构。
-  - [SRE-System](https://zyaochen.github.io/sre-system/) — 操作系统线程调度、futex 与缓存一致性底层机制。
 
 ## 参考文献
 

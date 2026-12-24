@@ -284,7 +284,7 @@ CPython 借鉴 WebKit 的 `WTF::Lock` + `WTF::ParkingLot` 架构[[22]](https://w
 
 ![无 GIL C 扩展选锁先判阻塞回调再定临界区或原语](assets/14-brc-qsbr-critical-sections/fig-09.svg)
 
-对照 [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/) 与 [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)：Rust `parking_lot` 同源 WebKit 1 B 思路并借编译期所有权消解数据竞争；Go `sync.Mutex` 同样以 1 ms 为阈值切入饥饿模式。CPython 为兼容三十年动态重入对象协议，在 1 B `PyMutex` 之上叠出惰性挂起临界区栈，以放弃外层强互斥换取全生态无死锁演进。
+与 Rust、Go 对照：Rust `parking_lot` 同源 WebKit 1 B 思路并借编译期所有权消解数据竞争；Go `sync.Mutex` 同样以 1 ms 为阈值切入饥饿模式。CPython 为兼容三十年动态重入对象协议，在 1 B `PyMutex` 之上叠出惰性挂起临界区栈，以放弃外层强互斥换取全生态无死锁演进。
 
 ---
 
@@ -362,11 +362,6 @@ CPython 借鉴 WebKit 的 `WTF::Lock` + `WTF::ParkingLot` 架构[[22]](https://w
   - [PY-17｜内存与回收｜循环垃圾回收：从三代分代到增量 GC 与无 GIL 停顿](./17-cyclic-gc-incremental.md) — 无 GIL 构建下 STW 暂停、BRC 队列合并与 `mimalloc` 堆遍历回收的完整交互。
   - [PY-18｜内存与回收｜内存分配器：pymalloc 三层池、mimalloc 切换与 RSS 留存](./18-pymalloc-mimalloc-arenas.md) — `mimalloc` 线程局部堆与 `mi_page_t` QSBR 延迟复用底层机制。
   - [PY-20｜生态、扩展与诊断｜C API、Stable ABI（abi3 / abi3t）、Buffer 协议与 Rust/C++ 扩展](./20-c-api-abi3-pyo3-extensions.md) — PEP 803 `abi3t` 与 PyO3/Cython 无 GIL 临界区与互斥锁适配实践。
-- **兄弟系列在线对照**：
-  - [SRE-Runtime · 06 事件循环、协程与 GIL 并发陷阱](https://zyaochen.github.io/sre-runtime/06-event-loop-async-gil/) — 线上服务视角下的尾延迟与并发内存治理。
-  - [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/) — 对照 `parking_lot` 泊车表与编译期所有权消除引用计数争用的路线。
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/) — 对照 `sync.Mutex` 1 ms 饥饿模式切换与并发三色 GC 的取舍。
-  - [SRE-System](https://zyaochen.github.io/sre-system/) — CPU 缓存一致性（MESI）、内存屏障（acquire/release/seq_cst）与 `futex` 内核原语。
 
 ## 参考文献
 

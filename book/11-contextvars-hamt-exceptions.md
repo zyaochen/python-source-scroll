@@ -405,10 +405,6 @@ def __enter__(self):
   - [PY-10｜语言机制与异步｜async/await、asyncio 事件循环与 Task/Future 调度](./10-coroutines-asyncio-loop.md) — 查看 `Task` 步进如何驱动 `PyContext_Enter` / `Exit` 与 `TaskGroup`。
   - [PY-13｜并发与并行｜GIL 演化、PEP 703 Free-Threading 与子解释器](./13-gil-free-threading-subinterp.md) — 了解无 GIL 构建如何影响 `thread_inherit_context` 与对象头成本。
   - [PY-17｜内存与回收｜循环垃圾回收：从三代分代到增量 GC 与无 GIL 停顿](./17-cyclic-gc-incremental.md) — 深入 `__traceback__` 引用环如何依赖循环 GC 回收。
-- **兄弟系列在线对照**：
-  - [SRE-Runtime · 03 Python / Node.js 内存与 GC 治理](https://zyaochen.github.io/sre-runtime/03-python-node-memory-gc/) — 线上服务级 RSS 泄漏排查与容器内存预算视角。
-  - [SRE-Runtime · 06 事件循环、协程与 GIL 并发陷阱](https://zyaochen.github.io/sre-runtime/06-event-loop-async-gil/) — 异步框架线上 SLO、超时取消与上下文治理实践。
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/) — 对照 Go 显式传参的 `context.Context` 值树与显式 `error` 模型。
 
 ## 参考文献
 

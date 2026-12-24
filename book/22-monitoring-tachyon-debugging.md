@@ -378,11 +378,6 @@ Tachyon 对进入 C/C++/Rust 扩展的调用仅以 `<native>` 合成帧标出跨
   - [PY-18｜内存与回收｜内存分配器：pymalloc 三层池、mimalloc 切换与 RSS 留存](./18-pymalloc-mimalloc-arenas.md) — PEP 445 分配域、`tracemalloc` 钩子位置与 RSS 碎片诊断。
   - [PY-20｜生态、扩展与诊断｜C API、Stable ABI（abi3 / abi3t）、Buffer 协议与 Rust/C++ 扩展](./20-c-api-abi3-pyo3-extensions.md) — 原生扩展的帧指针传播与混合栈剖析契约。
   - [PY-21｜生态、扩展与诊断｜打包、Wheel 二进制生态、venv 与现代解析器（pip / uv）](./21-packaging-wheel-venv-uv.md) — 发行版构建选项、二进制 Wheel 标签与诊断工具链部署。
-- **兄弟系列在线对照**：
-  - [SRE-Observability](https://zyaochen.github.io/sre-observability/) — 生产级持续剖析（Continuous Profiling）、火焰图归因与可观测性成本治理。
-  - [SRE-Debugging-Labs](https://zyaochen.github.io/sre-debugging-labs/) — 涵盖挂死、崩溃、内核与原生扩展取证的 18 组生产故障现场实录。
-  - [SRE-Runtime](https://zyaochen.github.io/sre-runtime/) — Python 与多语言运行时的线上内存、GC 与线程尾延迟治理。
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/) — 对照 Go 运行时内建 `pprof` 信号采样、执行追踪（`runtime/trace`）与 CPython 进程外 Tachyon 路线的异同。
 
 ## 参考文献
 

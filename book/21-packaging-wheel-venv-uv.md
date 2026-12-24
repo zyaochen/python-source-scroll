@@ -450,11 +450,6 @@ PEP 751 的核心设计原则是「安装期零求解」：所有依赖选择、
   - [PY-19｜生态、扩展与诊断｜import 系统、模块锁死锁、冻结模块与 PEP 810 延迟导入](./19-import-system-lazy-imports.md) — `sys.path` 就绪后 `PathFinder`、冻结模块与 `lazy import` 如何接管模块加载。
   - [PY-20｜生态、扩展与诊断｜C API、Stable ABI（abi3 / abi3t）、Buffer 协议与 Rust/C++ 扩展](./20-c-api-abi3-pyo3-extensions.md) — `maturin`、`meson-python` 与 PyO3/Cython 编译出的原生 `.so` 扩展内部契约。
   - [PY-22｜生态、扩展与诊断｜PEP 669 零开销监控、Tachyon 采样剖析与进程外调试](./22-monitoring-tachyon-debugging.md) — 依赖装好上线后，如何用零侵入采样剖析与远程调试观测生产进程。
-- **兄弟系列在线对照**：
-  - [SRE-Security](https://zyaochen.github.io/sre-security/) — 制品签名、SBOM、OIDC 可信发布与软件供应链纵深防御体系。
-  - [SRE-Runtime](https://zyaochen.github.io/sre-runtime/) — 多语言容器镜像体量、冷启动与运行态依赖治理对照。
-  - [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/) — 对照 Cargo 与 `Cargo.lock` 的声明式构建、工作空间与依赖锁定设计哲学。
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/) — 对照 Go Modules 最小版本选择（MVS）与 `go.sum` 校验模型，理解为何 MVS 避开了 NP-hard 求解。
 
 ## 参考文献
 

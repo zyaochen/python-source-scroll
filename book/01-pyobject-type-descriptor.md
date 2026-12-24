@@ -374,7 +374,7 @@ int PyDescr_IsData(PyObject *ob) {
 3. **需要元组解包、位置下标或 O(1) 缓存哈希 → `NamedTuple` / `namedtuple`**：接受多 16 B 换取不可变序列协议。
 4. **确需动态扩展属性且规模庞大 → 普通类 + 严控共享键表**：在 `__init__` 固定顺序初始化稳定字段（键数 $`\le 30`$），禁用热路径 `vars()`，把随机标签收拢到单一 `extra: dict | None = None` 字段。
 
-横向对照 [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)：Go 的值 `struct` 在编译期固定偏移，4 个 `int64` 连续占 32 B，无对象头、无引用计数、切片内缓存行连续；CPython 即便用上 `__slots__`，4 字段对象壳仍占 64 B，再加 4 个堆上独立装箱的 `int`/`float`（各 24–40 B），两层合计达 160–224 B，是 Go 的 5–7 倍。海量数值记录在用完 `__slots__` 后仍需下沉至 `array`、NumPy 结构化数组或 Arrow 列式缓冲（详见 [PY-02](./02-int-float-str-bytes.md) 与 [PY-03](./03-list-tuple-deque.md)）。
+与静态语言对照：Go 的值 `struct` 在编译期固定偏移，4 个 `int64` 连续占 32 B，无对象头、无引用计数、切片内缓存行连续；CPython 即便用上 `__slots__`，4 字段对象壳仍占 64 B，再加 4 个堆上独立装箱的 `int`/`float`（各 24–40 B），两层合计达 160–224 B，是 Go 的 5–7 倍。海量数值记录在用完 `__slots__` 后仍需下沉至 `array`、NumPy 结构化数组或 Arrow 列式缓冲（详见 [PY-02](./02-int-float-str-bytes.md) 与 [PY-03](./03-list-tuple-deque.md)）。
 
 ---
 
@@ -450,10 +450,6 @@ int PyDescr_IsData(PyObject *ob) {
   - [PY-16｜内存与回收｜引用计数、永生对象、弱引用与析构陷阱](./16-refcount-immortal-weakref.md) — 深挖 PEP 683 永生对象、弱引用预头链表与析构语义。
   - [PY-17｜内存与回收｜循环垃圾回收：从三代分代到增量 GC 与无 GIL 停顿](./17-cyclic-gc-incremental.md) — 解释 `PyGC_Head` 在标准构建与无 GIL `mimalloc` 堆遍历中的演进。
   - [PY-20｜生态、扩展与诊断｜C API、Stable ABI（abi3 / abi3t）、Buffer 协议与 Rust/C++ 扩展](./20-c-api-abi3-pyo3-extensions.md) — 详解 PEP 803 `_Py_OPAQUE_PYOBJECT` 与 `abi3t` 跨版本分发。
-- **兄弟系列在线对照**：
-  - [SRE-Runtime · 03 Python 与 Node.js/V8 内存运维](https://zyaochen.github.io/sre-runtime/03-python-node-memory-gc/) — 从线上容器 OOM 与 RSS 治理视角对照 CPython 对象布局与分配器。
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/) — 对照编译期确定偏移的零头值类型 `struct` 与接口双指针模型。
-  - [SRE-System](https://zyaochen.github.io/sre-system/) — 硬件缓存行对齐、局部性与写时复制底层原理。
 
 ## 参考文献
 

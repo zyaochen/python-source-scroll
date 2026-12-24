@@ -313,7 +313,7 @@ typedef struct {
 3. **百万级同类数据对象（固定属性 ≤ 30 个）→ 规整 `__init__` 保内联值，或 `__slots__`**：全部属性在 `__init__` 显式赋初值且仅用精确 `str` 键（8 属性百万例仅 91.55 MiB）；追求极致紧致且不需动态属性时改用 `__slots__`（详见 [PY-01](./01-pyobject-type-descriptor.md)）。
 4. **高频增删动态映射 → `dict`（按需重建防留存，LRU 选 `OrderedDict`）**：峰值萎缩后用 `d = dict(d)` 主动释放旧大表；需要 $`O(1)`$ 调整已有键顺序时继续使用 `OrderedDict.move_to_end()`。
 
-横向对照：Go 1.24+ 在 [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/) 中将 `map` 迁至 SIMD 16 槽控制字节的 Swiss Table，与 Rust `hashbrown`（[Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/)）一脉相承，二者无须保序且按编译期值类型内联键值；CPython `dict` 则在全动态 `PyObject *` 多态、插入保序、类键共享与 PEP 659 槽位缓存四重约束下，演进出“变宽索引 + 追加实体 + 内联值”的独立路线。
+横向对照：Go 1.24+ 将 `map` 迁至 SIMD 控制字节的 Swiss Table，与 Rust `hashbrown` 一脉相承，二者无须保序且按编译期值类型内联键值；CPython `dict` 则在全动态 `PyObject *` 多态、插入保序、类键共享与 PEP 659 槽位缓存四重约束下，演进出“变宽索引 + 追加实体 + 内联值”的独立路线。
 
 ---
 
@@ -397,10 +397,6 @@ b.__dict__.setdefault(S('x'), 5)   # Python 3.15.2 SIGSEGV，3.15.3 已修复
   - [PY-11｜语言机制与异步｜ContextVar、HAMT 持久化字典与异常组传播](./11-contextvars-hamt-exceptions.md) — 对照 PEP 603 背后的 32 路 HAMT 持久化映射。
   - [PY-14｜并发与并行｜无 GIL 内部基石：偏向引用计数、QSBR 与细粒度临界区](./14-brc-qsbr-critical-sections.md) — `dict` / `set` 在无 GIL 构建下的 QSBR 延迟回收与临界区细节。
   - [PY-18｜内存与回收｜内存分配器：pymalloc 三层池、mimalloc 切换与 RSS 留存](./18-pymalloc-mimalloc-arenas.md) — 大哈希表重建与释放后内存如何归还操作系统。
-- **兄弟系列在线对照**：
-  - [SRE-Runtime · 03 Python / Node 内存与 GC 治理](https://zyaochen.github.io/sre-runtime/03-python-node-memory-gc/) — 从线上容器 OOM 视角排查字典驻留与 RSS 留存。
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/) — 对照 Go Swiss Table 哈希表的 SIMD 控制字节与无序设计。
-  - [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/) — 对照 Rust `HashMap`（`hashbrown`）与 SipHash-1-3 默认哈希选型。
 
 ## 参考文献
 

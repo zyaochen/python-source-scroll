@@ -345,7 +345,7 @@ typedef struct arrayobject {
 3. **FIFO 队列、BFS 或定长滑动窗口 → `collections.deque`（配 `maxlen`）**：两端严格 $`O(1)`$ 根除头部搬移；仅在数十万微型（< 5 项）队列场景注意其 760 B 起步成本。
 4. **通用可变序列、随机索引与稳定排序 → `list`**：批量构造优先推导式或预分配，远离热路径 `pop(0)` / `insert(0)`。
 
-横向对照 [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/) 与 [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/)：Go 的 `[]float64` 与 Rust 的 `Vec<f64>` / `VecDeque<f64>` 靠静态类型单态化天然把值连续排在堆数组里；CPython 受动态 `PyObject *` 模型制约，才拆出「通用对象容器」与「紧凑数值缓冲」两套互补体系。
+与 Go、Rust 对照：Go 的 `[]float64` 与 Rust 的 `Vec<f64>` / `VecDeque<f64>` 靠静态类型单态化天然把值连续排在堆数组里；CPython 受动态 `PyObject *` 模型制约，才拆出「通用对象容器」与「紧凑数值缓冲」两套互补体系。
 
 ---
 
@@ -423,10 +423,6 @@ typedef struct arrayobject {
   - [PY-14｜并发与并行｜无 GIL 内部基石：偏向引用计数、QSBR 与细粒度临界区](./14-brc-qsbr-critical-sections.md) — `_PyListArray` 与 `_PyMem_FreeDelayed()` QSBR 延迟回收的底层实现。
   - [PY-17｜内存与回收｜循环垃圾回收：从三代分代到增量 GC 与无 GIL 停顿](./17-cyclic-gc-incremental.md) — `_PyTuple_MaybeUntrack()` 如何帮百万级只读元组跳过循环 GC 扫描。
   - [PY-20｜生态、扩展与诊断｜C API、Stable ABI（abi3 / abi3t）、Buffer 协议与 Rust/C++ 扩展](./20-c-api-abi3-pyo3-extensions.md) — `array.array` 与 NumPy 共享内存所依赖的 PEP 3118 `Py_buffer` 协议。
-- **兄弟系列在线对照**：
-  - [SRE-Runtime · 03 Python 与 Node.js/V8 内存运维](https://zyaochen.github.io/sre-runtime/03-python-node-memory-gc/) — 容器内存水位、RSS 碎片与线上 OOM 治理视角。
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/) — 对照 Go slice 的值类型连续存储与平滑扩容策略。
-  - [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/) — 对照 Rust `Vec<T>` 与 `VecDeque<T>` 的零装箱单态化内存布局。
 
 ## 参考文献
 

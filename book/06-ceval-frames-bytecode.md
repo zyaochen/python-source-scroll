@@ -429,10 +429,6 @@ Python 3.12 先将 `sys.setrecursionlimit()` 收窄为仅限 Python 代码并增
   - [PY-09｜语言机制与异步｜迭代器协议、生成器状态机与 yield from 委派](./09-iterators-generators-yield.md) — `_PyGenObject` 内嵌 `_PyInterpreterFrame` 与 `FRAME_OWNED_BY_GENERATOR` 挂起恢复机制。
   - [PY-11｜语言机制与异步｜ContextVar、HAMT 持久化字典与异常组传播](./11-contextvars-hamt-exceptions.md) — `__traceback__` 持帧循环引用与 PEP 654 `except*` 展开细节。
   - [PY-22｜生态、扩展与诊断｜PEP 669 零开销监控、Tachyon 采样剖析与进程外调试](./22-monitoring-tachyon-debugging.md) — `base_frame` 哨兵、`last_profiled_frame` 高水位缓存与 PEP 669 局部插桩。
-- **兄弟系列在线对照**：
-  - [SRE-Runtime](https://zyaochen.github.io/sre-runtime/) — 线上多语言运行时内存、帧与尾延迟治理视角。
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/) — 对照 Go 可扩容连续 goroutine 栈（2 KiB 起步）与 CPython 双栈设计的架构分野。
-  - [SRE-System](https://zyaochen.github.io/sre-system/) — CPU 分支目标缓冲（BTB）、栈保护页与 glibc / musl 线程栈底层机理。
 
 ## 参考文献
 

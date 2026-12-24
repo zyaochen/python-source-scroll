@@ -281,7 +281,7 @@ struct _mimalloc_thread_state {
 3. **`pymalloc` 低占用 Arena 堆积 → 隔离生命周期或评估 `mimalloc`**：`sys._debugmallocstats()` 见可用块与空池占比超 40% 时，批处理任务优先拆独立短命子进程，长驻服务可灰度对比 `PYTHONMALLOC=mimalloc`。
 4. **已在 `mimalloc`/`3.15t` 高 RSS → 观测再调优**：先看 `MIMALLOC_SHOW_STATS=1`，无 GIL 容器预留 +25% 预算，勿盲设 `MIMALLOC_PURGE_DELAY=0` 换吞吐崩塌。
 
-横向对照 [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/) 与 [SRE-Runtime · 03 Python 与 Node.js/V8 内存运维](https://zyaochen.github.io/sre-runtime/03-python-node-memory-gc/)：Go 由统一分级堆与后台 `scavenger` 管住全部分配，而 CPython 生态横跨 Python 池与原生 C 库，治理必须盯紧双域。
+横向对照：Go 由统一分级堆与后台 `scavenger` 管住全部分配，而 CPython 生态横跨 Python 池与原生 C 库，治理必须盯紧双域。
 
 ---
 
@@ -354,10 +354,6 @@ struct _mimalloc_thread_state {
   - [PY-16｜内存与回收｜引用计数、永生对象、弱引用与析构陷阱](./16-refcount-immortal-weakref.md) — `fork()` 写时复制页雪崩与 PEP 683 永生对象。
   - [PY-17｜内存与回收｜循环垃圾回收：从三代分代到增量 GC 与无 GIL 停顿](./17-cyclic-gc-incremental.md) — 无 GIL GC 如何直接遍历 `HEAP_GC` / `HEAP_GC_PRE` 与遗弃段。
   - [PY-22｜生态、扩展与诊断｜PEP 669 零开销监控、Tachyon 采样剖析与进程外调试](./22-monitoring-tachyon-debugging.md) — 线上内存与 CPU 联合剖析方法。
-- **兄弟系列在线对照**：
-  - [SRE-Runtime · 03 Python 与 Node.js/V8 内存运维](https://zyaochen.github.io/sre-runtime/03-python-node-memory-gc/) — 容器 OOM 治理、cgroup 内存口径与多语言运行时对照。
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/) — 对照 Go 原生分级分配器（`mcache`/`mcentral`/`mheap`）与后台 `scavenger` 归还机制。
-  - [SRE-System](https://zyaochen.github.io/sre-system/) — 虚拟内存、缺页中断、TLB 大页与 `MADV_DONTNEED` / `MADV_FREE` 内核语义。
 
 ## 参考文献
 

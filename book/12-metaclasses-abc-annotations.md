@@ -363,7 +363,7 @@ PEP 649 在三项指标上同时占优：导入期较急切求值快 41.7 倍（
 1. **默认走 PEP 487（`__init_subclass__` + `__set_name__`）或类装饰器**：覆盖约 90% 的子类登记、字段绑定与校验器生成需求，保持纯 `type` 元类，零冲突且守住 `PyType_CheckExact` 快路径。
 2. **仅在需要 `__prepare__` 或重载类对象协议时写最小元类**：透传 `__classcell__` / `__classdictcell__`，读注解改用 `annotationlib.get_annotate_from_class_namespace(ns)` + `call_annotate_function(..., Format.FORWARDREF)` 并兼容 PEP 563 的 `ns.get("__annotations__")`[[7]](https://github.com/python/cpython/blob/v3.15.3/Lib/annotationlib.py)[[21]](https://docs.python.org/3/whatsnew/3.14.html)。
 3. **收敛 `ABCMeta` 的使用半径**：仅限固定、小规模且确实需要 `.register()` 的抽象接口；杜绝在海量动态建类的根基类上挂 `ABCMeta`，杜绝稳态期周期调用 `.register()`。静态约束用 `typing.Protocol`（不加 `@runtime_checkable`），阻断基类实例化直接覆写 `__new__` 判断 `if cls is Base`。
-4. **跨语言参照**：对照 [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)，Go 以编译期隐式接口与静态 `itab` 缓存规避了运行期元类冲突和递归子类扫描；CPython 以运行期全对象化换取动态元编程能力，因此需要开发者主动规避 `O(N^2)` 慢路径。
+4. **跨语言参照**：对照静态语言：Go 以编译期隐式接口与静态 `itab` 缓存规避了运行期元类冲突和递归子类扫描；CPython 以运行期全对象化换取动态元编程能力，因此需要开发者主动规避 `O(N^2)` 慢路径。
 
 ---
 
@@ -434,9 +434,6 @@ PEP 649 在三项指标上同时占优：导入期较急切求值快 41.7 倍（
   - [PY-13｜并发与并行｜GIL 演化、PEP 703 Free-Threading 与子解释器](./13-gil-free-threading-subinterp.md) — 下一篇并发主线：`_abc.c` 在无 GIL 构建下如何配合临界区与原子计数。
   - [PY-16｜内存与回收｜引用计数、永生对象、弱引用与析构陷阱](./16-refcount-immortal-weakref.md) — `Objects/weakrefobject.c` 回调链表与带回调弱引用不可复用的内存代价。
   - [PY-19｜生态、扩展与诊断｜import 系统、模块锁死锁、冻结模块与 PEP 810 延迟导入](./19-import-system-lazy-imports.md) — PEP 810 `LazyImportType` 如何与 `annotationlib.ForwardRef.evaluate()` 协同。
-- **兄弟系列在线对照**：
-  - [SRE-Runtime](https://zyaochen.github.io/sre-runtime/) — 线上 Python 进程内存治理、RSS 增长排查与容器 OOM 止损视角。
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/) — 对照编译期隐式接口满足、`itab` 缓存与静态反射的工程取舍。
 
 ## 参考文献
 
