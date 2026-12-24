@@ -344,7 +344,7 @@ Python 3.15 以两项互补特性补齐了从可变缓冲到不可变 `bytes` �
 3. **长文本多段拼接 → `list` + `"".join()`；高频缓存隔离 4 B 字符并留意 UTF-8 缓存**：阻断单字符 4 倍升档与双份缓冲留存。
 4. **守住边界输入与驻留基数**：公网接口保持 4,300 位十进制限流；不对高基数用户输入调用 `sys.intern()`。
 
-横向对照 [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/) 与 [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/)：Go 的 `string` 与 `[]byte` 天生共享底层数组实现零拷贝切片，代价是切出 10 B 子串若不 `strings.Clone` 会把 10 MiB 原数组钉死在堆上；Rust 靠定宽原生类型、UTF-8 切片与借用检查在编译期同时消除装箱税与悬垂借用；CPython 为守住动态类型、任意精度 `int` 与 $`O(1)`$ 码位索引付出装箱与切片成本，再以小整数扩池、空闲链表、PEP 393/623、`memoryview` 与 3.15 `take_bytes()` 在高频路径把代价逐层压平。
+与 Go、Rust 对照：Go 的 `string` 与 `[]byte` 天生共享底层数组实现零拷贝切片，代价是切出 10 B 子串若不 `strings.Clone` 会把 10 MiB 原数组钉死在堆上；Rust 靠定宽原生类型、UTF-8 切片与借用检查在编译期同时消除装箱税与悬垂借用；CPython 为守住动态类型、任意精度 `int` 与 $`O(1)`$ 码位索引付出装箱与切片成本，再以小整数扩池、空闲链表、PEP 393/623、`memoryview` 与 3.15 `take_bytes()` 在高频路径把代价逐层压平。
 
 ---
 
@@ -414,10 +414,6 @@ Python 3.15 以两项互补特性补齐了从可变缓冲到不可变 `bytes` �
   - [PY-16｜内存与回收｜引用计数、永生对象、弱引用与析构陷阱](./16-refcount-immortal-weakref.md) — 拆解 PEP 683 永生对象如何保护静态小整数与驻留串免受写时复制风暴。
   - [PY-18｜内存与回收｜内存分配器：pymalloc 三层池、mimalloc 切换与 RSS 留存](./18-pymalloc-mimalloc-arenas.md) — 追踪 28 B `int`、24 B `float` 与短 `str` 如何落入 pymalloc 尺寸分级池。
   - [PY-20｜生态、扩展与诊断｜C API、Stable ABI（abi3 / abi3t）、Buffer 协议与 Rust/C++ 扩展](./20-c-api-abi3-pyo3-extensions.md) — 深入 PEP 3118 `Py_buffer` 与 PEP 782 在 C/Rust 扩展中的零拷贝互操作。
-- **兄弟系列在线对照**：
-  - [SRE-Runtime · 03 Python 与 Node.js/V8 内存运维](https://zyaochen.github.io/sre-runtime/03-python-node-memory-gc/) — 从线上容器 OOM 与 RSS 治理视角对照 CPython 对象内存开销。
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/) — 对照 Go 原生定宽整型、UTF-8 `string` 切片共享与子串钉死原缓冲问题。
-  - [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/) — 对照 Rust 零装箱标量、`&str` 借用切片与编译期所有权内存安全边界。
 
 ## 参考文献
 

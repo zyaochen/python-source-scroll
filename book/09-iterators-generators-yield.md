@@ -407,10 +407,6 @@ $$
   - [PY-11｜语言机制与异步｜ContextVar、HAMT 持久化字典与异常组传播](./11-contextvars-hamt-exceptions.md) — 剖析生成器交替挂起恢复时的异常上下文与 `ContextVar` 隔离边界。
   - [PY-13｜并发与并行｜GIL 演化、PEP 703 Free-Threading 与子解释器](./13-gil-free-threading-subinterp.md) — 了解 `Py_GIL_DISABLED` 32 B 对象头、临界区与无 GIL 运行时演进全貌。
   - [PY-17｜内存与回收｜循环垃圾回收：从三代分代到增量 GC 与无 GIL 停顿](./17-cyclic-gc-incremental.md) — 追踪未关闭生成器落入循环 GC 并延迟执行 `gen_finalize()` 的完整路径。
-- **兄弟系列在线对照**：
-  - [SRE-Runtime · 06 事件循环、协程与 GIL 并发陷阱](https://zyaochen.github.io/sre-runtime/06-event-loop-async-gil/) — 线上服务级流式响应、协程取消与尾延迟治理视角。
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/) — 对照 Go 1.23+ range-over-func 推送式迭代器与编译器闭包转换模型。
-  - [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/) — 对照 Rust 零成本静态分派 `Iterator` trait 与无栈状态机编译。
 
 ## 参考文献
 

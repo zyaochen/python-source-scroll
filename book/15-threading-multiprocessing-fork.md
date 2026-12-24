@@ -33,7 +33,7 @@
 
 ### 1.1 `Python/thread_pthread.h`：1:1 OS 线程映射与栈内存代价
 
-与 Go 的 M:N 用户态 goroutine（见 [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)）不同，CPython 的每条 `threading.Thread` 均 1:1 映射为操作系统原生线程。在 POSIX 平台，创建链路经 `Modules/_threadmodule.c` 的 `PyThread_start_joinable_thread()` 直达 `Python/thread_pthread.h` 的 `do_start_joinable_thread()`[[1]](https://github.com/python/cpython/blob/v3.15.3/Python/thread_pthread.h)[[2]](https://github.com/python/cpython/blob/v3.15.3/Modules/_threadmodule.c)：
+与 Go 的 M:N 用户态 goroutine不同，CPython 的每条 `threading.Thread` 均 1:1 映射为操作系统原生线程。在 POSIX 平台，创建链路经 `Modules/_threadmodule.c` 的 `PyThread_start_joinable_thread()` 直达 `Python/thread_pthread.h` 的 `do_start_joinable_thread()`[[1]](https://github.com/python/cpython/blob/v3.15.3/Python/thread_pthread.h)[[2]](https://github.com/python/cpython/blob/v3.15.3/Modules/_threadmodule.c)：
 
 ```c
 // Python/thread_pthread.h (CPython 3.15.3)
@@ -400,10 +400,6 @@ UserWarning: resource_tracker: There appear to be 1 leaked shared_memory objects
   - [PY-16｜内存与回收｜引用计数、永生对象、弱引用与析构陷阱](./16-refcount-immortal-weakref.md) — `Py_INCREF`/`Py_DECREF` 引发 `fork` CoW 雪崩与 `gc.freeze()` 实战。
   - [PY-19｜生态、扩展与诊断｜import 系统、模块锁死锁、冻结模块与 PEP 810 延迟导入](./19-import-system-lazy-imports.md) — `PyOS_BeforeFork` 抢占 `import` 锁背后的模块锁机制。
   - [PY-20｜生态、扩展与诊断｜C API、Stable ABI（abi3 / abi3t）、Buffer 协议与 Rust/C++ 扩展](./20-c-api-abi3-pyo3-extensions.md) — `Py_buffer` 零拷贝缓冲协议原理。
-- **兄弟系列在线对照**：
-  - [SRE-Runtime · 06 事件循环、协程与 GIL 并发陷阱](https://zyaochen.github.io/sre-runtime/06-event-loop-async-gil/) — 线上服务级并发治理视角。
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/) — 对照 M:N goroutine 动态栈与 CPython 1:1 OS 线程。
-  - [SRE-System](https://zyaochen.github.io/sre-system/) — Linux 虚拟内存、CoW、futex、`tmpfs` 与 cgroup 内存统计原理。
 
 ## 参考文献
 

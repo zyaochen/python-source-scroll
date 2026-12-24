@@ -304,7 +304,7 @@ mark_args.use_prefetch = interp->gc.long_lived_total > 200000;
 
 四条落地路径：（1）周期性 P99 停顿且 Gen2 候选多为静态启动对象 → 预热后 `gc.collect()` + `gc.freeze()`[[26]](https://www.rippling.com/blog/the-garbage-collector-fights-back)；（2）冻结后 Gen0/Gen1 仍频繁 → 阶梯调高 `threshold0`（如 20,000–50,000），仅单进程 Worker 考虑请求间隙手动回收，多线程与 `asyncio` 避免全量手调阻塞并发；（3）RSS 上涨且手动 `gc.collect()` 能立刻回落 → 检查 3.14.0–3.14.4 版本窗与大外部资源环[[20]](https://github.com/python/cpython/issues/142516)；（4）手动 `gc.collect()` 不回落 → 用 `gc.is_tracked()`、`gc.get_referents()` 与 `WeakValueDictionary` 排查扩展漏报 `tp_traverse` 或全局强引用[[28]](https://github.com/pydantic/pydantic/issues/5136)[[29]](https://github.com/pydantic/pydantic/issues/13621)。
 
-横向对照兄弟长卷：[Go 源码长卷](https://zyaochen.github.io/go-source-scroll/) 无引用计数与裸 C 对象头约束，得以靠混合写屏障并发三色标记把停顿压至亚毫秒级，换取较高堆倍增（`GOGC=100`）；[Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/) 靠编译期所有权消除运行时 GC，仅 `Rc`/`Arc` 环需 `Weak` 手动破环。CPython 在引用计数与 C ABI 约束下采取混合架构，故始终在分代停顿、增量 RSS 与遍历完备性间权衡。
+横向对照：Go 无引用计数与裸 C 对象头约束，得以靠混合写屏障并发三色标记把停顿压至亚毫秒级，换取较高堆倍增（`GOGC=100`）；Rust 靠编译期所有权消除运行时 GC，仅 `Rc`/`Arc` 环需 `Weak` 手动破环。CPython 在引用计数与 C ABI 约束下采取混合架构，故始终在分代停顿、增量 RSS 与遍历完备性间权衡。
 
 ---
 
@@ -374,10 +374,6 @@ mark_args.use_prefetch = interp->gc.long_lived_total > 200000;
   - [PY-18｜内存与回收｜内存分配器：pymalloc 三层池、mimalloc 切换与 RSS 留存](./18-pymalloc-mimalloc-arenas.md) — 后续篇：清 freelist 后 Arena 归还与 `mimalloc` 无 GIL 堆布局。
   - [PY-20｜生态、扩展与诊断｜C API、Stable ABI（abi3 / abi3t）、Buffer 协议与 Rust/C++ 扩展](./20-c-api-abi3-pyo3-extensions.md) — C 扩展与 PyO3 跨边界内存管理与 ABI 契约。
   - [PY-22｜生态、扩展与诊断｜PEP 669 零开销监控、Tachyon 采样剖析与进程外调试](./22-monitoring-tachyon-debugging.md) — Tachyon 如何经 `gcstate->frame` 与 `gc_stats` 环形缓冲零侵入归因 GC 停顿。
-- **兄弟系列在线对照**：
-  - [SRE-Runtime · 03 Python / Node 内存与 GC 治理](https://zyaochen.github.io/sre-runtime/03-python-node-memory-gc/) — 容器 OOM 治理与多语言运行时对照。
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/) — 混合写屏障并发三色标记清扫 GC 对照。
-  - [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/) — 编译期所有权模型与 `Rc`/`Arc` 弱引用破环对照。
 
 ## 参考文献
 

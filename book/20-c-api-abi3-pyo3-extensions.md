@@ -328,7 +328,7 @@ PEP 3118 擅长表达单一均质连续/步长多维数值数组，却有两块�
 3. **`Cython`（Python 超集转 C）**：借 `typed memoryview` 零开销访问 PEP 3118 缓冲并自动管计数，但产物偏大、编译偏慢，且默认易与第三方 C 结构体偏移深度耦合（见第 5.2 节）。
 4. **`pybind11`（仅头文件 C++11）**：模板元编程映射 C++ 类与异常，但每编译单元重复实例化导致编译慢、二进制膨胀并依赖 LTO，共享全局表锁在早期子解释器与无 GIL 下也曾暴露瓶颈（见 [PY-13](./13-gil-free-threading-subinterp.md)）。
 5. **`nanobind`（现代 C++17 二代方案）**：由 `pybind11` 原作者重写，抽离预编译核心库 `libnanobind`，实现零堆分配分发、细粒度无 GIL 锁与 `nb::ndarray`（对接 NumPy / PyTorch / DLPack）。官方微基准显示，较 `pybind11` 编译提速至多约 4 倍（2.7–4.4 倍）、体积缩小至多约 5 倍（3–5 倍）、运行时边界开销降低至多约 10 倍；较 Cython 体积缩小 3–12 倍、编译提速 1.6–4 倍[[24]](https://nanobind.readthedocs.io/en/latest/benchmark.html)。
-6. **`PyO3`（Rust 所有权 + `maturin`）**：以 `'py`（`Python<'py>`）在编译期证明解释器附着态，借 `Bound<'py, T>` 把 `Py_INCREF`/`Py_DECREF` 绑定到 Rust RAII `Drop`，并以 `catch_unwind` 拦住 `panic`。David Hewitt 在 `PyO3/pyo3#3382` 推动 0.21 引入 `Bound<'py, T>` 并在 0.22–0.23 移除线程局部 `GILPool`，在高频对象创建与引用传递路径上避免每次进入 GILPool 链表登记与退出批量释放的额外开销[[25]](https://github.com/PyO3/pyo3/issues/3382)。PyO3 与 `maturin` 已率先支持 `abi3` 及 Python 3.15 `abi3t`（Rust 所有权对照见 [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/)）。
+6. **`PyO3`（Rust 所有权 + `maturin`）**：以 `'py`（`Python<'py>`）在编译期证明解释器附着态，借 `Bound<'py, T>` 把 `Py_INCREF`/`Py_DECREF` 绑定到 Rust RAII `Drop`，并以 `catch_unwind` 拦住 `panic`。David Hewitt 在 `PyO3/pyo3#3382` 推动 0.21 引入 `Bound<'py, T>` 并在 0.22–0.23 移除线程局部 `GILPool`，在高频对象创建与引用传递路径上避免每次进入 GILPool 链表登记与退出批量释放的额外开销[[25]](https://github.com/PyO3/pyo3/issues/3382)。PyO3 与 `maturin` 已率先支持 `abi3` 及 Python 3.15 `abi3t`。
 
 ### 4.2 真实大规模迁 Rust 收益与 `abi3` 轮子实证
 
@@ -443,10 +443,6 @@ repr(c_double.from_param(1e300))
   - [PY-16｜内存与回收｜引用计数、永生对象、弱引用与析构陷阱](./16-refcount-immortal-weakref.md) — PEP 683 永生对象如何兼容旧版 `abi3` 扩展的引用计数增减。
   - [PY-19｜生态、扩展与诊断｜import 系统、模块锁死锁、冻结模块与 PEP 810 延迟导入](./19-import-system-lazy-imports.md) — 动态扩展加载器与多阶段初始化在 `importlib` 中的完整调用链。
   - [PY-21｜生态、扩展与诊断｜打包、Wheel 二进制生态、venv 与现代解析器（pip / uv）](./21-packaging-wheel-venv-uv.md) — `manylinux` / `musllinux`、`abi3`/`abi3t` Wheel 标签匹配与 `uv` 现代构建生态。
-- **兄弟系列在线对照**：
-  - [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/) — 对照 Rust 所有权、生命周期与 FFI 安全抽象如何支撑 `PyO3` 零泄漏跨界。
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/) — 对照 CGO 跨栈切换代价与 Go 运行时同原生 C 互操作的取舍。
-  - [SRE-Runtime](https://zyaochen.github.io/sre-runtime/) — 生产容器 RSS 监控、原生内存泄漏排查与服务级 OOM 治理视角。
 
 ## 参考文献
 

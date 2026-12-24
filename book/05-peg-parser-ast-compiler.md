@@ -451,7 +451,7 @@ def _code_to_hash_pyc(code, source_hash, checked=True):
 3. **可复现构建或只读容器冷启动 → 构建期 `compileall --invalidation-mode`**：完全不可变镜像用 `unchecked-hash` 省去全部 `stat()` 与读盘；需保留线上临时改源码排查能力则用 `checked-hash`，仅多付约 6.5% 哈希耗时。
 4. **常规静态发布 → 保留默认 `TIMESTAMP` + 预编译**：享近 10 倍冷启动加速，跨次版本升级前清空旧 `__pycache__`。
 
-横向对照 [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)：Go 的 `cmd/compile` 在构建期一次性 AOT 编译为原生机器码，运行期零 `.pyc` 校验与魔数漂移风险，但放弃了运行期 `eval`/`exec` 与单一源码跨平台热加载；CPython 将编译拆为「轻量前端落盘 wordcode + 运行期 PEP 659 特化与 Tier 2 JIT」（见 [PY-07](./07-adaptive-specializer-jit.md)），用选择性 Packrat、CFG 优化与 PEP 552 把动态语言启动代价压至可控边界。
+与 AOT 编译器对照：Go 的 `cmd/compile` 在构建期一次性 AOT 编译为原生机器码，运行期零 `.pyc` 校验与魔数漂移风险，但放弃了运行期 `eval`/`exec` 与单一源码跨平台热加载；CPython 将编译拆为「轻量前端落盘 wordcode + 运行期 PEP 659 特化与 Tier 2 JIT」（见 [PY-07](./07-adaptive-specializer-jit.md)），用选择性 Packrat、CFG 优化与 PEP 552 把动态语言启动代价压至可控边界。
 
 ---
 
@@ -522,9 +522,6 @@ def _code_to_hash_pyc(code, source_hash, checked=True):
   - [PY-08｜编译与虚拟机｜函数对象、闭包 Cell、绑定方法与 Vectorcall 协议](./08-functions-closures-vectorcall.md) — 深入 `symtable.c` 判定的 `CELL`/`FREE` 变量在运行期如何实例化为 `PyCellObject`。
   - [PY-12｜语言机制与异步｜元类构造协议、ABC 虚拟子类与 PEP 649 延迟注解](./12-metaclasses-abc-annotations.md) — 拆解 `AnnotationBlock` 与 `__annotate__` 延迟求值生命周期。
   - [PY-19｜生态、扩展与诊断｜import 系统、模块锁死锁、冻结模块与 PEP 810 延迟导入](./19-import-system-lazy-imports.md) — 追踪 `.pyc` 加载器调度链路与 `lazy` 软关键字运行期语义。
-- **兄弟系列在线对照**：
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/) — 对照 AOT 静态编译管线与 CPython 动态字节码编译管线的架构取舍。
-  - [SRE-Runtime](https://zyaochen.github.io/sre-runtime/) — 从容器冷启动、镜像体积与进程隔离视角审视运行时编译与缓存治理。
 
 ## 参考文献
 

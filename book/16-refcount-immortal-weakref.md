@@ -394,7 +394,7 @@ class ManagedFD:
 
 ![内存 CoW 膨胀与析构故障按四步定位与止血](assets/16-refcount-immortal-weakref/fig-09.svg)
 
-横向对照 [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/) 与 [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)：Rust 用编译期所有权与 RAII `Drop` 静态消除读路径计数写回与不确定析构（仅 `Arc<T>` 显式付出原子计数）；Go 完全放弃引用计数，并在 Go 1.24 以无环解耦的 `runtime.AddCleanup` 取代易自引的 `SetFinalizer`，与 Python 用 `weakref.finalize` 取代 `__del__` 殊途同归。
+与 Rust、Go 对照：Rust 用编译期所有权与 RAII `Drop` 静态消除读路径计数写回与不确定析构（仅 `Arc<T>` 显式付出原子计数）；Go 完全放弃引用计数，并在 Go 1.24 以无环解耦的 `runtime.AddCleanup` 取代易自引的 `SetFinalizer`，与 Python 用 `weakref.finalize` 取代 `__del__` 殊途同归。
 
 ---
 
@@ -475,11 +475,6 @@ $$
   - [PY-17｜内存与回收｜循环垃圾回收：从三代分代到增量 GC 与无 GIL 停顿](./17-cyclic-gc-incremental.md) — 紧接本篇，深入增量 GC 算法、`gc_refs` 试探减法与无 GIL STW 回收。
   - [PY-18｜内存与回收｜内存分配器：pymalloc 三层池、mimalloc 切换与 RSS 留存](./18-pymalloc-mimalloc-arenas.md) — 区分引用滞留与 pymalloc Arena 碎片导致的 RSS 留存。
   - [PY-20｜生态、扩展与诊断｜C API、Stable ABI（abi3 / abi3t）、Buffer 协议与 Rust/C++ 扩展](./20-c-api-abi3-pyo3-extensions.md) — Stable ABI 不透明化 `PyObject` 与跨界引用计数泄漏防护。
-- **兄弟系列在线对照**：
-  - [SRE-Runtime · 03 Python 与 Node.js 内存治理与 GC 调优](https://zyaochen.github.io/sre-runtime/03-python-node-memory-gc/) — 容器 OOM、RSS 观测与多进程内存容量规划视角。
-  - [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/) — 对照编译期所有权、RAII `Drop` 与 `Rc`/`Arc` 显式引用计数代价。
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/) — 对照纯追踪式并发 GC 与 `AddCleanup` 终结演进。
-  - [SRE-System](https://zyaochen.github.io/sre-system/) — Linux 虚拟内存页表、Copy-on-Write 缺页异常与 MESI 缓存一致性底层原理。
 
 ## 参考文献
 

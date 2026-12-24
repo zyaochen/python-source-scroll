@@ -331,7 +331,7 @@ typedef _Py_CODEUNIT *(*jit_func)(
 2. **纯 Python 热点但多态/动态元编程密集 → 先治类型与作用域**：将热循环收进局部作用域、按类型分桶微批、收敛类级动态 `setattr`，常可在默认 Tier 1 拿回 2–5 倍吞吐。
 3. **单态长驻纯 Python 算力瓶颈 → 按兼容与倍速择路**：无重 C 扩展且需 3x 以上提速可评估 PyPy；需原版生态则在 3.15 灰度压测 `PYTHON_JIT=1`（或 3.14+ 评估 CinderX）并预留 25% 内存余量；既要 10x 单核提速又要无 GIL 多核扩展，用 Rust（PyO3）或 Cython 下沉热核最稳妥（见 [PY-20](./20-c-api-abi3-pyo3-extensions.md)）。
 
-对照 [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)（编译期 SSA 与去虚化）与 [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/)（编译期单态化），CPython 的缓存、版本标签与布隆过滤器本质上都是在保留动态运行时可变性的前提下，事后向运行时借回静态确定性。
+对照静态编译语言（如 Go 编译期 SSA 与去虚化、Rust 编译期单态化），CPython 的缓存、版本标签与布隆过滤器本质上都是在保留动态运行时可变性的前提下，事后向运行时借回静态确定性。
 
 ---
 
@@ -406,11 +406,6 @@ typedef _Py_CODEUNIT *(*jit_func)(
   - [PY-13｜并发与并行｜GIL 演化、PEP 703 Free-Threading 与子解释器](./13-gil-free-threading-subinterp.md) — 无 GIL 重开 PEP 659 特化与暂互斥 JIT 边界。
   - [PY-16｜内存与回收｜引用计数、永生对象、弱引用与析构陷阱](./16-refcount-immortal-weakref.md) — 永生对象支撑 `_LOAD_CONST_INLINE_BORROW`。
   - [PY-22｜生态、扩展与诊断｜PEP 669 零开销监控、Tachyon 采样剖析与进程外调试](./22-monitoring-tachyon-debugging.md) — `_co_instrumentation_version` 穿透执行器。
-- **兄弟系列在线对照**：
-  - [SRE-Runtime](https://zyaochen.github.io/sre-runtime/) — 运行时预热、内存治理与线上 SLO 视角。
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/) — 对照静态 AOT 编译与 SSA 优化管线。
-  - [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/) — 对照编译期单态化与 PyO3 热核下沉实践。
-  - [SRE-System](https://zyaochen.github.io/sre-system/) — 4 KiB / 16 KiB 虚拟内存页、`mmap`、`mprotect` W^X 与指令缓存一致性。
 
 ## 参考文献
 

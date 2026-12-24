@@ -431,10 +431,6 @@ class Child(Parent):
   - [PY-09｜语言机制与异步｜迭代器协议、生成器状态机与 yield from 委派](./09-iterators-generators-yield.md) — `CO_GENERATOR` 函数如何在 `RETURN_GENERATOR` 中把调用帧固化为生成器状态机。
   - [PY-12｜语言机制与异步｜元类构造协议、ABC 虚拟子类与 PEP 649 延迟注解](./12-metaclasses-abc-annotations.md) — `type.__new__` 完整流程与 `func_annotate` 延迟注解求值。
   - [PY-20｜生态、扩展与诊断｜C API、Stable ABI（abi3 / abi3t）、Buffer 协议与 Rust/C++ 扩展](./20-c-api-abi3-pyo3-extensions.md) — PyO3、Cython 与 C 扩展对接 Vectorcall 与 `abi3t`。
-- **兄弟系列在线对照**：
-  - [SRE-Runtime · 03 Python 与 Node.js 内存与 GC 治理](https://zyaochen.github.io/sre-runtime/03-python-node-memory-gc/) — 线上服务级短命对象分配抖动与长生命周期引用泄漏治理。
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/) — 对照 Go 编译期逃逸分析、寄存器调用约定与闭包上下文结构体。
-  - [SRE-System](https://zyaochen.github.io/sre-system/) — 函数调用栈帧、CPU 分支预测与指令缓存局部性底层视角。
 
 ## 参考文献
 

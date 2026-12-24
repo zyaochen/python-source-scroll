@@ -384,11 +384,6 @@ typedef struct {
   - [PY-18｜内存与回收｜内存分配器：pymalloc 三层池、mimalloc 切换与 RSS 留存](./18-pymalloc-mimalloc-arenas.md) — 理解大规模模块导入对象图如何推高进程 RSS。
   - [PY-20｜生态、扩展与诊断｜C API、Stable ABI（abi3 / abi3t）、Buffer 协议与 Rust/C++ 扩展](./20-c-api-abi3-pyo3-extensions.md) — 衔接 `ExtensionFileLoader` 动态库加载与 PEP 489 多阶段初始化。
   - [PY-21｜生态、扩展与诊断｜打包、Wheel 二进制生态、venv 与现代解析器（pip / uv）](./21-packaging-wheel-venv-uv.md) — 了解 `site.py`、`pyvenv.cfg` 与 `.pth` 如何构造 `sys.path`。
-- **兄弟系列在线对照**：
-  - [SRE-Runtime](https://zyaochen.github.io/sre-runtime/) — 容器冷启动 SLO、镜像层缓存与多语言运行时启动治理视角。
-  - [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/) — 对照编译型语言静态包初始化顺序与零运行期路径扫描。
-  - [Rust 源码长卷](https://zyaochen.github.io/rust-source-scroll/) — 对照编译期 crate 依赖解析与模块可见性模型。
-  - [SRE-System](https://zyaochen.github.io/sre-system/) — 操作系统 VFS、dentry 缓存、OverlayFS 与 `stat`/`open` 开销。
 
 ## 参考文献
 
