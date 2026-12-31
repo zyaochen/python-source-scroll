@@ -10,7 +10,7 @@
 
 Python 走过三十多年，真正支撑其从脚本语言变成 AI 与后端基础设施粘合剂的，是 CPython 如何在保持庞大 C 扩展生态兼容的前提下，把对象布局、紧凑字典、PEG 解析器、零开销栈帧、PEP 659 特化器、PEP 703 无 GIL、mimalloc 与 Tachyon 采样剖析一层层落地到 C 代码里。全书按「机制 → 源码 → 演进」三步串起一条完整源码长卷：
 
-- **机制**：每个抽象在语言与运行时的精确语义、不变量和常见陷阱，配最小反例与可复算的字节/时间算例。
+- **机制**：每个抽象在语言与运行时的精确语义、不变量和常见陷阱，配最小反例与可直接手算核对的字节/时间算例。
 - **源码**：直接锚定 CPython 3.15.3 一手源码（tag `v3.15.3`，commit `3c3c05ec04`，2026-12-08 发布）的 `Objects/`、`Python/`、`Include/internal/`、`Modules/` 与 `InternalDocs/` 真实文件路径、结构体字段和常量。
 - **演进**：从 Python 2.5 / 3.6 到 3.11 / 3.13 / 3.14 / 3.15 的 PEP 替换史，结合 66 起公开工程事故与 CVE/Issue 复盘标出真实边界。
 
@@ -20,13 +20,13 @@ Python 走过三十多年，真正支撑其从脚本语言变成 AI 与后端基
 - Anthony Shaw《CPython Internals》（Python 3.9–3.10 现代源码导读）
 - CPython Developer's Guide 与 `InternalDocs/`（<https://devguide.python.org/>）
 
-全书规模：22 篇正文 + 1 篇总览索引、199 张手绘 SVG（每篇 9 张 + 本篇总览 1 张）、66 起公开事故、22 份可复算 Python 算例脚本、658 条一手引用。全书已按篇完成独立事实核查与源码回填。
+全书规模：22 篇正文 + 1 篇总览索引、199 张手绘 SVG（每篇 9 张 + 本篇总览 1 张）、66 起公开事故、658 条一手引用，另在仓库 `probes/` 提供 6 条单命令机制探针。全书已按篇完成独立事实核查与源码回填。
 
 ## 阅读路线（三种入口）
 
 1. **想搞清 Python 为什么慢、哪里耗内存，如何写高性能代码**：按顺序读 [PY-01](./01-pyobject-type-descriptor.md) → [PY-02](./02-int-float-str-bytes.md) → [PY-03](./03-list-tuple-deque.md) → [PY-04](./04-dict-set-frozendict.md) → [PY-06](./06-ceval-frames-bytecode.md) → [PY-07](./07-adaptive-specializer-jit.md) → [PY-08](./08-functions-closures-vectorcall.md)。
 2. **写后端/AI 服务，被 asyncio 阻塞、GIL、Free-Threading 或多进程 `fork` 死锁卡住**：读 [PY-10](./10-coroutines-asyncio-loop.md) → [PY-11](./11-contextvars-hamt-exceptions.md) → [PY-13](./13-gil-free-threading-subinterp.md) → [PY-14](./14-brc-qsbr-critical-sections.md) → [PY-15](./15-threading-multiprocessing-fork.md)。
-3. **排查线上 RSS 暴涨、冷启动慢、C/Rust 扩展与打包诊断**：读 [PY-16](./16-refcount-immortal-weakref.md) → [PY-17](./17-cyclic-gc-incremental.md) → [PY-18](./18-pymalloc-mimalloc-arenas.md) → [PY-19](./19-import-system-lazy-imports.md) → [PY-20](./20-c-api-abi3-pyo3-extensions.md) → [PY-21](./21-packaging-wheel-venv-uv.md) → [PY-22](./22-monitoring-tachyon-debugging.md)。
+3. **排查线上 RSS 激增、冷启动慢、C/Rust 扩展与打包诊断**：读 [PY-16](./16-refcount-immortal-weakref.md) → [PY-17](./17-cyclic-gc-incremental.md) → [PY-18](./18-pymalloc-mimalloc-arenas.md) → [PY-19](./19-import-system-lazy-imports.md) → [PY-20](./20-c-api-abi3-pyo3-extensions.md) → [PY-21](./21-packaging-wheel-venv-uv.md) → [PY-22](./22-monitoring-tachyon-debugging.md)。
 
 ## 6 大阶段 22 篇目
 
@@ -43,7 +43,7 @@ Python 走过三十多年，真正支撑其从脚本语言变成 AI 与后端基
 
 - **结构**：对象与运行时在 C 层怎么排布——`PyObject` 头、位域、分体哈希表、连续栈帧与 Arena/Pool 几何。
 - **时序**：一次调用、一次 `await`、一次 GIL 抢占、一次 QSBR 宽限期或一次 GC 暂停的状态迁移。
-- **成本**：开销从哪儿来——每对象字节数、引用计数缓存行争用、特化退化、写时复制与跨 FFI 损耗，配可复算算例。
+- **成本**：开销从哪儿来——每对象字节数、引用计数缓存行争用、特化退化、写时复制与跨 FFI 损耗，参数与算式在正文给出。
 - **演进**：哪个版本与 PEP 改的、为什么改、新方案引入了什么新代价，配演进图与公开事故复盘。
 
 ![CPython 六代跃迁：从单核字节码走到无 GIL 与自省运行时](assets/00-index/fig-01.svg)
@@ -58,7 +58,7 @@ Python 走过三十多年，真正支撑其从脚本语言变成 AI 与后端基
 | `asyncio.create_task()` 静默丢失、同步调用饿死事件循环、ContextVar 与异常 traceback 泄漏？ | [PY-09](./09-iterators-generators-yield.md)、[PY-10](./10-coroutines-asyncio-loop.md)、[PY-11](./11-contextvars-hamt-exceptions.md) |
 | ABC `isinstance` 变慢、PEP 649 延迟注解与元类冲突怎么迁移？ | [PY-12](./12-metaclasses-abc-annotations.md) |
 | GIL 护航尾延迟、无 GIL Free-Threading（PEP 703）单线程代价与回退陷阱、`fork` 死锁？ | [PY-13](./13-gil-free-threading-subinterp.md)、[PY-14](./14-brc-qsbr-critical-sections.md)、[PY-15](./15-threading-multiprocessing-fork.md) |
-| Pre-fork CoW 内存暴涨、Gen2 GC 停顿、`pymalloc` Arena 钉死 RSS 与 `mimalloc` / `jemalloc` 选型？ | [PY-16](./16-refcount-immortal-weakref.md)、[PY-17](./17-cyclic-gc-incremental.md)、[PY-18](./18-pymalloc-mimalloc-arenas.md) |
+| Pre-fork CoW 内存激增、Gen2 GC 停顿、`pymalloc` Arena 钉死 RSS 与 `mimalloc` / `jemalloc` 选型？ | [PY-16](./16-refcount-immortal-weakref.md)、[PY-17](./17-cyclic-gc-incremental.md)、[PY-18](./18-pymalloc-mimalloc-arenas.md) |
 | 冷启动慢（PEP 810 `lazy import`）、多线程 import 死锁、PyO3/`abi3t` 扩展、Wheel/uv 解析与 Tachyon 线上剖析？ | [PY-19](./19-import-system-lazy-imports.md)、[PY-20](./20-c-api-abi3-pyo3-extensions.md)、[PY-21](./21-packaging-wheel-venv-uv.md)、[PY-22](./22-monitoring-tachyon-debugging.md) |
 
 ## 单位与口径

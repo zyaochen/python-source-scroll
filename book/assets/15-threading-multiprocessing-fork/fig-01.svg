@@ -55,9 +55,9 @@
 <text x="607.0" y="151.0" font-family="'HanziPen SC', 'Kaiti SC', 'STKaiti', 'LXGW WenKai', 'Comic Sans MS', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="15" font-weight="700" fill="#1E3A8A">forkserver</text>
 <path d="M 605.0 163.1 C 680.7 163.5, 758.8 163.3, 834.3 162.6" fill="none" stroke="#E5DFD3" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
 <rect x="607.0" y="165.0" width="34" height="17" rx="4" fill="#DC2626" opacity="0.14"/><text x="624.0" y="177.0" text-anchor="middle" font-size="11" font-weight="700" fill="#DC2626">痛点</text>
-<text x="647.0" y="177.0" font-size="12.5" fill="#2B2D42">既要彻底告别多线程 fork</text>
-<text x="647.0" y="195.0" font-size="12.5" fill="#2B2D42">死锁，又要避开 spawn 反</text>
-<text x="647.0" y="213.0" font-size="12.5" fill="#2B2D42">复冷启重导入开销</text>
+<text x="647.0" y="177.0" font-size="12.5" fill="#2B2D42">既要消除多线程 fork 死锁，</text>
+<text x="647.0" y="195.0" font-size="12.5" fill="#2B2D42">又要避开 spawn 反复冷启</text>
+<text x="647.0" y="213.0" font-size="12.5" fill="#2B2D42">重导入开销</text>
 <rect x="607.0" y="225.0" width="34" height="17" rx="4" fill="#15803D" opacity="0.14"/><text x="624.0" y="237.0" text-anchor="middle" font-size="11" font-weight="700" fill="#15803D">破局</text>
 <text x="647.0" y="237.0" font-size="12.5" fill="#2B2D42">3.13 加</text>
 <text x="647.0" y="255.0" font-size="12.5" fill="#2B2D42">SharedMemory(track=Fal</text>

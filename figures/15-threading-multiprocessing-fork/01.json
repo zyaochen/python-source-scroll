@@ -25,7 +25,7 @@
     {
       "era": "3.13–3.14",
       "title": "POSIX 切换默认 forkserver",
-      "problem": "既要彻底告别多线程 fork 死锁，又要避开 spawn 反复冷启重导入开销",
+      "problem": "既要消除多线程 fork 死锁，又要避开 spawn 反复冷启重导入开销",
       "breakthrough": "3.13 加 SharedMemory(track=False)；3.14 Linux 改默认 forkserver + 32 B 认证",
       "new_pain": "参数与目标函数必须可 pickle，不再隐式继承父进程运行时全局对象",
       "tone": "blue"

@@ -1,7 +1,7 @@
 {
   "type": "evolution_chain",
   "title": "JIT 页对齐浪费七成内存并借合页与冷回收收敛",
-  "subtitle": "复盘 python/cpython#116017 与 #119730：从双页分配引爆 M1 80% RSS 到单页合并与冷执行器定期回收",
+  "subtitle": "复盘 python/cpython#116017 与 #119730：从双页分配推高 M1 80% RSS 到单页合并与冷执行器定期回收",
   "badge": "事故治理",
   "width": 1180,
   "cols": 4,
