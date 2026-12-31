@@ -20,7 +20,7 @@
 
 | 章节 | 回答的线上问题 | 核心机制 | 首选工具 |
 |---|---|---|---|
-| 第 1 章 | 高线程为何打爆虚拟内存；子线程为何收不到 SIGTERM | `pthread_create` 1:1 映射、`ThreadHandle`、1 B `PyMutex`、`trip_signal` | `threading.stack_size()`、`signal.set_wakeup_fd` |
+| 第 1 章 | 高线程为何撑高虚拟内存；子线程为何收不到 SIGTERM | `pthread_create` 1:1 映射、`ThreadHandle`、1 B `PyMutex`、`trip_signal` | `threading.stack_size()`、`signal.set_wakeup_fd` |
 | 第 2 章 | 为什么偶发子进程永久挂死在 `ssl` / `logging` / OpenMP | POSIX 单线程克隆、`PyOS_BeforeFork` 边界与外部 C 锁遗孤 | `py-spy dump --subprocesses`、`-W error::DeprecationWarning` |
 | 第 3 章 | 升 3.14/3.15 为何报 `PicklingError`，三种启动怎么选 | `context.py` 默认 `forkserver`、32 B `authkey`、`preload` 与 CoW | `mp.get_start_method()`、`set_forkserver_preload()` |
 | 第 4 章 | `Queue` 传大数组为何 OOM 或退出卡死，共享内存为何消失 | `QueueFeederThread` 4.0 倍拷贝、`SharedMemory(track=...)`、`resource_tracker` | `ls -lh /dev/shm`、`calc/15.py` |

@@ -11,7 +11,7 @@
     {"id": "o_frz", "kind": "recommend", "label": "Python 3.15+ 内建 frozendict（PEP 814）", "detail": "O(1) 查找与 O(1) copy，顺序无关哈希，比 MappingProxyType 省一层包装且真正不可变", "tone": "green"},
     {"id": "q3", "kind": "question", "label": "是否为百万级同类实例承载固定属性（<=30 个 str 键）？"},
     {"id": "o_slot", "kind": "recommend", "label": "固定 __init__ 赋值保内联值，或 __slots__ 彻底去字典", "detail": "8 属性内联值仅 91.55 MiB/百万实例；绝不向 __dict__ 塞入非 str 键或超 30 个动态属性", "tone": "blue"},
-    {"id": "o_dict", "kind": "recommend", "label": "标准 dict（必要时用 OrderedDict.move_to_end）", "detail": "纯 str 键享 16 B 紧凑槽；若曾暴涨后大幅删减，主动 dict(d) 重建释放旧表", "tone": "amber"},
+    {"id": "o_dict", "kind": "recommend", "label": "标准 dict（必要时用 OrderedDict.move_to_end）", "detail": "纯 str 键享 16 B 紧凑槽；若曾扩容激增后大幅删减，主动 dict(d) 重建释放旧表", "tone": "amber"},
     {"id": "warn", "kind": "antipattern", "label": "反模式：用 PYTHONHASHSEED=0 上线或拿 dict 当大吞吐滑动缓存", "detail": "禁随机种子重开 HashDoS 缺口；只删不重建会让 50,000 项跌至 100 项的表永久钉死 1.83 MiB", "tone": "red"}
   ],
   "edges": [

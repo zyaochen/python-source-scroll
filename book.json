@@ -2,7 +2,7 @@
   "title": "Python 源码长卷",
   "repo": "python-source-scroll",
   "github_user": "zyaochen",
-  "author": "chenziyao",
+  "author": "zyaochen",
   "description": "Python 源码长卷：对象模型、字节码虚拟机、JIT、异步、无 GIL、内存回收与扩展生态的 22 篇手绘演进读本",
   "prefix": "PY",
   "stages": [

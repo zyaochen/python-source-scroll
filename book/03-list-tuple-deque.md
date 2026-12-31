@@ -185,7 +185,7 @@ powerloop(Py_ssize_t s1, Py_ssize_t n1, Py_ssize_t n2, Py_ssize_t n)
 每识别出新 Run（长 $`n_2`$），`found_new_run()` 计算栈顶已有 Run 的 `power`；只要次栈顶的 `p[ms->n - 2].power > power`，便立即合并 `p[n-2]` 与 `p[n-1]`，保证栈内 `power` 自底向上严格递增（从栈顶向下看严格递减）。由此导出两项强理论保障：
 
 - **近熵最优归并代价**：总归并元素搬移量被证明距信息熵最优解仅差线性常数项；以 `calc/03.py` 复算三段长度 `(100, 20, 10)` 为例，`powerloop` 给 `(100, 20)` 算出深度 1、给 `(20, 10)` 算出深度 3，于是优先合并较短的 `20 + 10` 再与 `100` 归并（而在对称 `(100, 20, 100)` 下两深度为 `(1, 2)`），对任意三段组合均严格最优[[3]](https://github.com/python/cpython/blob/v3.15.3/Objects/listsort.txt)[[18]](https://arxiv.org/abs/1805.04154)。
-- **栈深绝对有界**：因为 `power` 严格递增且不大于 $`\lfloor \log_2 n \rfloor + 1`$，`MAX_MERGE_PENDING` 直接定为 `SIZEOF_SIZE_T * 8`（64 位平台为 64），在数学上彻底杜绝栈溢出[[1]](https://github.com/python/cpython/blob/v3.15.3/Objects/listobject.c)。
+- **栈深绝对有界**：因为 `power` 严格递增且不大于 $`\lfloor \log_2 n \rfloor + 1`$，`MAX_MERGE_PENDING` 直接定为 `SIZEOF_SIZE_T * 8`（64 位平台为 64），在数学上避免栈溢出[[1]](https://github.com/python/cpython/blob/v3.15.3/Objects/listobject.c)。
 
 ### 2.4 Python 3.15 变长 `minrun` 与 `allocated = -1` 置空护栏
 
